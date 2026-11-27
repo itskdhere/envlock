@@ -65,7 +65,9 @@ envlock keygen
 # or: el keygen
 ```
 
-Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub`. EnvLock warns if the key isn't gitignored. In terminals that support OSC 52, the public key is also copied to your clipboard.
+Interactively prompts you to choose between saving the keypair locally (in the current project) or globally (in your user config directory). You can bypass the prompt by specifying `--local` (`-l`) or `--global` (`-g`).
+
+Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub` (or `default.key` and `default.pub` when global). EnvLock warns if a local key isn't gitignored. In terminals that support OSC 52, the public key is also copied to your clipboard.
 
 > **Tip:** Use `envlock keygen --global` (or `-g`) to store your keypair centrally in your user config directory (`~/.config/envlock/keys/` or `%APPDATA%\envlock\keys\`) across all projects.
 
@@ -159,15 +161,15 @@ el pull -e prod
 
 ## 📖 Command Reference
 
-| Command             | Alias                 | Description                                                                               |
-| :------------------ | :-------------------- | :---------------------------------------------------------------------------------------- |
-| `envlock init`      | `el init`             | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)          |
-| `envlock keygen`    | `el keygen`           | Generates a Curve25519 X25519 keypair (`--global`, `--out`, `--stdout`, `-y` / `--force`) |
-| `envlock push`      | `el push`, `enc`      | Encrypts raw `.env` bytes into `env.lock` for all authorized recipients                   |
-| `envlock pull`      | `el pull`, `dec`      | Decrypts `env.lock` with uncommitted changes warning/prompt (`-y` / `--force`)            |
-| `envlock run`       | `el run`              | Runs `-- <command>` with vault variables injected in memory (`--no-override`)             |
-| `envlock recipient` | `el recipient`, `rec` | Lists (`ls`), adds (`add <pubkey>`), or removes (`rm <pubkey>`) authorized public keys    |
-| `envlock version`   | `el version`          | Prints semantic version, commit hash, and target architecture                             |
+| Command             | Alias                 | Description                                                                                                               |
+| :------------------ | :-------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `envlock init`      | `el init`             | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)                                          |
+| `envlock keygen`    | `el keygen`           | Generates a Curve25519 X25519 keypair (`-l` / `--local`, `-g` / `--global`, `-o` / `--out`, `--stdout`, `-y` / `--force`) |
+| `envlock push`      | `el push`, `enc`      | Encrypts raw `.env` bytes into `env.lock` for all authorized recipients                                                   |
+| `envlock pull`      | `el pull`, `dec`      | Decrypts `env.lock` with uncommitted changes warning/prompt (`-y` / `--force`)                                            |
+| `envlock run`       | `el run`              | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                                             |
+| `envlock recipient` | `el recipient`, `rec` | Lists (`ls`), adds (`add <pubkey>`), or removes (`rm <pubkey>`) authorized public keys                                    |
+| `envlock version`   | `el version`          | Prints semantic version, commit hash, and target architecture                                                             |
 
 Shell completion (including `-e` environment names) is available via `envlock completion bash|zsh|fish|powershell`. Set `NO_COLOR=1` for plain, uncolored output.
 

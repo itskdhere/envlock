@@ -15,6 +15,7 @@ import (
 
 var (
 	flagKeygenGlobal bool
+	flagKeygenLocal  bool
 	flagKeygenOut    string
 	flagKeygenStdout bool
 	flagKeygenForce  bool
@@ -27,6 +28,13 @@ var keygenCmd = &cobra.Command{
 The private key (el_sec_...) is saved readable only by you (0600 on Unix, an owner-only ACL on Windows).
 The public key (el_pub_...) can be safely shared with teammates.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if flagKeygenGlobal && flagKeygenLocal {
+			return errors.New("cannot specify both --global and --local")
+		}
+		if flagKeygenGlobal && flagKeygenOut != "" {
+			return errors.New("cannot specify both --global and --out")
+		}
+
 		priv, pub, err := crypto.GenerateKeyPair()
 		if err != nil {
 			return fmt.Errorf("failed to generate keypair: %w", err)
@@ -41,8 +49,17 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 			return nil
 		}
 
+		isGlobal := flagKeygenGlobal
+		if !flagKeygenGlobal && !flagKeygenLocal && flagKeygenOut == "" {
+			var err error
+			isGlobal, err = promptKeygenLocation()
+			if err != nil {
+				return err
+			}
+		}
+
 		var privPath, pubPath string
-		if flagKeygenGlobal {
+		if isGlobal {
 			var err error
 			privPath, pubPath, err = GlobalKeyPaths()
 			if err != nil {
@@ -84,27 +101,52 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 
 		copied := ui.CopyToClipboardOSC52(pubFormatted)
 
-		lines := []string{
-			fmt.Sprintf("🔒 %s %s  %s", ui.Bold("Private Key:"), privPath, ui.Subtle("(owner-only ACL, NEVER share or commit)")),
-			fmt.Sprintf("🌐 %s  %s", ui.Bold("Public Key:"), pubPath),
-			"",
-			ui.Bold("Public Identity Key:"),
-			fmt.Sprintf("  %s", ui.Highlight(pubFormatted)),
-			"",
+		shareHint := "(share with your team)"
+		if copied {
+			shareHint = "(copied to clipboard, share with your team)"
 		}
 
-		if copied {
-			lines = append(lines, "Share this key with your team "+ui.Subtle("(copied to clipboard if supported)"))
-		} else {
-			lines = append(lines, "Share this public key with your team to authorize vault access.")
+		lines := []string{
+			fmt.Sprintf("🔒 %s %s", ui.Bold("Private:"), privPath),
+			fmt.Sprintf("🌐 %s  %s", ui.Bold("Public:"), pubPath),
+			"   " + ui.Subtle("Owner-only ACL — NEVER share or commit private key"),
+			"",
+			ui.Bold("Public Identity Key:") + " " + ui.Subtle(shareHint),
+			fmt.Sprintf("  %s", ui.Highlight(pubFormatted)),
 		}
 
 		fmt.Println(ui.Banner("Keypair Generated Successfully", lines))
-		if !flagKeygenGlobal && notGitIgnored(privPath) {
+		if !isGlobal && notGitIgnored(privPath) {
 			fmt.Println(ui.Warning("%s is not gitignored. Run 'envlock init' before committing, or use --global", privPath))
 		}
 		return nil
 	},
+}
+
+func promptKeygenLocation() (bool, error) {
+	globalDesc := "(user config directory)"
+	if p, _, err := GlobalKeyPaths(); err == nil {
+		globalDesc = fmt.Sprintf("(%s)", p)
+	}
+
+	options := []ui.SelectOption{
+		{
+			Label:       "Local project",
+			Description: "(./envlock.key, ./envlock.pub)",
+			Value:       "local",
+		},
+		{
+			Label:       "Global user config",
+			Description: globalDesc,
+			Value:       "global",
+		},
+	}
+
+	idx, err := ui.Select("Where would you like to save your keypair?", options, 0)
+	if err != nil {
+		return false, err
+	}
+	return idx == 1, nil
 }
 
 // notGitIgnored reports whether path is inside a git work tree and not ignored by it.
@@ -118,7 +160,8 @@ func notGitIgnored(path string) bool {
 
 func init() {
 	keygenCmd.Flags().BoolVarP(&flagKeygenGlobal, "global", "g", false, "Save keys to global user config directory")
-	keygenCmd.Flags().StringVar(&flagKeygenOut, "out", "", "Directory to write key files to")
+	keygenCmd.Flags().BoolVarP(&flagKeygenLocal, "local", "l", false, "Save keys to current directory (local project)")
+	keygenCmd.Flags().StringVarP(&flagKeygenOut, "out", "o", "", "Directory to write key files to")
 	keygenCmd.Flags().BoolVar(&flagKeygenStdout, "stdout", false, "Print keys directly to stdout without writing files")
 	keygenCmd.Flags().BoolVarP(&flagKeygenForce, "force", "y", false, "Overwrite existing key files if present")
 

@@ -15,6 +15,7 @@ import (
 	"github.com/itskdhere/envlock/pkg/crypto"
 	"github.com/itskdhere/envlock/pkg/env"
 	"github.com/itskdhere/envlock/pkg/vault"
+	"github.com/spf13/cobra"
 )
 
 // run execs or exits, so the test binary re-runs itself as envlock and as the command.
@@ -43,9 +44,20 @@ func inTempProject(t *testing.T) string {
 	}
 	withStdin(t, "")
 	flagEnv, flagFile, flagKeyFile = "", "", ""
-	flagKeygenGlobal, flagKeygenOut, flagKeygenStdout, flagKeygenForce = false, "", false, false
+	flagKeygenGlobal, flagKeygenLocal, flagKeygenOut, flagKeygenStdout, flagKeygenForce = false, false, "", false, false
 	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce = false, false, false, false
+	resetHelpFlags(rootCmd)
 	return dir
+}
+
+func resetHelpFlags(cmd *cobra.Command) {
+	if h := cmd.Flags().Lookup("help"); h != nil {
+		_ = h.Value.Set("false")
+		h.Changed = false
+	}
+	for _, c := range cmd.Commands() {
+		resetHelpFlags(c)
+	}
 }
 
 func withStdin(t *testing.T, input string) {
@@ -590,5 +602,78 @@ func TestCommandFlagMerging(t *testing.T) {
 		if err := rootCmd.Execute(); err != nil {
 			t.Fatalf("rootCmd.Execute(%v) failed: %v", args, err)
 		}
+	}
+}
+
+
+func TestKeygenOutFlag(t *testing.T) {
+	tempDir := inTempProject(t)
+
+	customDir := filepath.Join(tempDir, "custom_keys")
+	rootCmd.SetArgs([]string{"keygen", "-o", customDir})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("keygen with -o failed: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(customDir, "envlock.key")); err != nil {
+		t.Fatalf("envlock.key not found in custom dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(customDir, "envlock.pub")); err != nil {
+		t.Fatalf("envlock.pub not found in custom dir: %v", err)
+	}
+}
+
+func TestKeygenLocalFlag(t *testing.T) {
+	inTempProject(t)
+
+	rootCmd.SetArgs([]string{"keygen", "-l"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("keygen with -l failed: %v", err)
+	}
+
+	if _, err := os.Stat("envlock.key"); err != nil {
+		t.Fatalf("local envlock.key not found: %v", err)
+	}
+	if _, err := os.Stat("envlock.pub"); err != nil {
+		t.Fatalf("local envlock.pub not found: %v", err)
+	}
+}
+
+func TestKeygenInteractiveChoice(t *testing.T) {
+	// Test interactive choosing global
+	inTempProject(t)
+	withStdin(t, "g\n")
+	rootCmd.SetArgs([]string{"keygen"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("interactive keygen global failed: %v", err)
+	}
+
+	privGlobal, pubGlobal, err := GlobalKeyPaths()
+	if err != nil {
+		t.Fatalf("failed to get global key paths: %v", err)
+	}
+	if _, err := os.Stat(privGlobal); err != nil {
+		t.Fatalf("global private key not found: %v", err)
+	}
+	if _, err := os.Stat(pubGlobal); err != nil {
+		t.Fatalf("global public key not found: %v", err)
+	}
+
+	// Test interactive choosing local
+	inTempProject(t)
+	withStdin(t, "l\n")
+	rootCmd.SetArgs([]string{"keygen"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("interactive keygen local failed: %v", err)
+	}
+	if _, err := os.Stat("envlock.key"); err != nil {
+		t.Fatalf("local envlock.key not found: %v", err)
+	}
+
+	// Test conflict between -g and -l
+	inTempProject(t)
+	rootCmd.SetArgs([]string{"keygen", "-g", "-l"})
+	if err := rootCmd.Execute(); err == nil {
+		t.Fatal("keygen with both -g and -l must fail")
 	}
 }
