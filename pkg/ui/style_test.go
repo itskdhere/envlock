@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -53,3 +54,26 @@ func TestColorDisabled(t *testing.T) {
 		t.Fatalf("expected [OK] prefix when NO_COLOR=1, got: %s", succ)
 	}
 }
+
+func TestSelectFallback(t *testing.T) {
+	options := []SelectOption{
+		{Label: "Option 1", Value: "opt1"},
+		{Label: "Option 2", Value: "opt2"},
+	}
+
+	// Empty input -> default
+	r, w, _ := os.Pipe()
+	w.Close()
+	oldStdin := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = oldStdin; r.Close() })
+
+	idx, err := Select("Choose option", options, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if idx != 1 {
+		t.Fatalf("expected default index 1, got %d", idx)
+	}
+}
+
