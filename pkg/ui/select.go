@@ -224,4 +224,3 @@ func fallbackSelect(prompt string, options []SelectOption, defaultIndex int) (in
 
 	return defaultIndex, nil
 }
-

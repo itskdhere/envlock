@@ -591,7 +591,6 @@ func TestCommandFlagMerging(t *testing.T) {
 	}
 }
 
-
 func TestKeygenOutFlag(t *testing.T) {
 	tempDir := inTempProject(t)
 

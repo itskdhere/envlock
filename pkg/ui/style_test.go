@@ -76,4 +76,3 @@ func TestSelectFallback(t *testing.T) {
 		t.Fatalf("expected default index 1, got %d", idx)
 	}
 }
-
