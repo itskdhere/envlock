@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,7 +49,6 @@ No private key is needed. A hand-edited list is only caught when the vault is de
 		}
 		pubKeys := envelope.PubKeys()
 
-		// If stdout is redirected or non-terminal, output raw keys for machine-friendliness
 		if !isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd()) {
 			for _, key := range pubKeys {
 				fmt.Println(key)
@@ -56,21 +56,53 @@ No private key is needed. A hand-edited list is only caught when the vault is de
 			return nil
 		}
 
-		callerPubStr := ""
-		if privKey, err := loadPrivateKey(); err == nil {
-			callerPubStr = crypto.FormatPublicKey(privKey.PublicKey())
+		var activeKey *resolvedKey
+		if rk, err := loadResolvedKey(); err == nil {
+			activeKey = rk
 		}
-
-		fmt.Printf("Authorized recipients for %s (%d total):\n", ui.Bold(lockFile), len(pubKeys))
-		for _, key := range pubKeys {
-			if key == callerPubStr {
-				fmt.Printf("  • %s %s\n", key, ui.Highlight("(you)"))
-			} else {
-				fmt.Printf("  • %s\n", key)
-			}
-		}
+		printRecipientDetails(os.Stdout, lockFile, pubKeys, activeKey)
 		return nil
 	},
+}
+
+func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, activeKey *resolvedKey) {
+	callerPubStr := ""
+	if activeKey != nil {
+		callerPubStr = activeKey.pubStr
+	}
+
+	fmt.Fprintf(w, "Authorized recipients for %s (%d total):\n", ui.Bold(lockFile), len(pubKeys))
+	for _, key := range pubKeys {
+		if key == callerPubStr {
+			fmt.Fprintf(w, "  • %s %s\n", key, ui.Highlight("(you)"))
+		} else {
+			fmt.Fprintf(w, "  • %s\n", key)
+		}
+	}
+
+	if activeKey == nil {
+		return
+	}
+
+	fmt.Fprintln(w, ui.Subtle("  Active "+formatKeySummary(activeKey)))
+	if !slices.Contains(pubKeys, activeKey.pubStr) {
+		fmt.Fprintln(w, ui.Warning("Active key %s is not authorized in %s", activeKey.source, lockFile))
+		if altKeys := findAuthorizedCandidates(pubKeys, activeKey.pubStr, activeKey.source); len(altKeys) > 0 {
+			alt := altKeys[0]
+			if alt.path != "" {
+				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf("  Authorized key available at %s; authorize active key with:", alt.source)))
+				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf("    el recipient add%s %s --key-file %q", envTargetFlagSuffix(), activeKey.pubStr, alt.path)))
+			} else {
+				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf("  Authorized key available via %s", alt.source)))
+			}
+		}
+	} else if shadowed := listOtherKeyCandidates(activeKey.pubStr, activeKey.source); len(shadowed) > 0 {
+		var sources []string
+		for _, s := range shadowed {
+			sources = append(sources, s.source)
+		}
+		fmt.Fprintln(w, ui.Subtle("  Shadowed key(s): "+strings.Join(sources, ", ")+" (override with --key-file)"))
+	}
 }
 
 var recipientAddCmd = &cobra.Command{
@@ -228,11 +260,11 @@ func editRecipients(edit func(keys []string, self string) ([]string, error)) (lo
 	if err != nil {
 		return "", fmt.Errorf("failed to read vault %s: %w", lockFile, err)
 	}
-	privKey, err := loadPrivateKey()
+	rk, err := loadResolvedKey()
 	if err != nil {
 		return "", err
 	}
-	plaintext, err := openVault(envelope, lockFile, privKey)
+	plaintext, err := openVault(envelope, lockFile, rk)
 	if err != nil {
 		return "", err
 	}
@@ -245,7 +277,7 @@ func editRecipients(edit func(keys []string, self string) ([]string, error)) (lo
 	if err := confirmNewRecipients(lockFile, keys, flagRecipientForce); err != nil {
 		return "", err
 	}
-	keys, err = edit(keys, crypto.FormatPublicKey(privKey.PublicKey()))
+	keys, err = edit(keys, rk.pubStr)
 	if err != nil {
 		return "", err
 	}

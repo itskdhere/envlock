@@ -67,9 +67,11 @@ envlock keygen
 
 Interactively prompts you to choose between saving the keypair locally (in the current project) or globally (in your user config directory). You can bypass the prompt by specifying `--local` (`-l`) or `--global` (`-g`).
 
-Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub` (or `default.key` and `default.pub` when global). EnvLock warns if a local key isn't gitignored. In terminals that support OSC 52, the public key is also copied to your clipboard.
+Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub` (or `default.key` and `default.pub` when global). EnvLock warns if a local key isn't gitignored, or if another key or existing `env.lock` is already present. In terminals that support OSC 52, the public key is also copied to your clipboard.
 
 > **Tip:** Use `envlock keygen --global` (or `-g`) to store your keypair centrally in your user config directory (`~/.config/envlock/keys/` or `%APPDATA%\envlock\keys\`) across all projects.
+>
+> **Key Precedence:** EnvLock picks the first key found from `--key-file`, `ENVLOCK_KEY`, `ENVLOCK_KEY_PATH`, `./envlock.key`, then global `default.key`. `push` and `pull` print which key source was used; use `--key-file <path>` (or `ENVLOCK_KEY_PATH`) to switch keys or authorize a new local key using an existing global key.
 
 ### 3. Encrypt local `.env` into `env.lock`
 
@@ -112,7 +114,7 @@ el recipient add el_pub_...      # authorize a teammate
 el recipient rm el_pub_...       # revoke a teammate
 ```
 
-In a terminal, `ls` marks your own key with `(you)`. When piped, it prints one bare key per line for scripts.
+In a terminal, `ls` marks your own key with `(you)` and shows the active (and any shadowed) key source. When piped, it prints one bare key per line for scripts.
 
 `add` and `rm` decrypt `env.lock` with your key and re-encrypt it under a fresh key for the new recipient list, then you commit the result. A removed key can't decrypt the new `env.lock`, but it can still decrypt older versions in Git history and has already seen the secrets, so rotate them after revoking access.
 

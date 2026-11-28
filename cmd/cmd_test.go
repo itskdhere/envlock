@@ -76,7 +76,6 @@ func withStdin(t *testing.T, input string) {
 func TestEndToEndFidelity(t *testing.T) {
 	tempDir := inTempProject(t)
 
-	// 1. Complex raw .env data preserving whitespace, comments, multiline, unicode, and quoting
 	originalEnv := []byte(`# Core Configuration 🚀
 APP_NAME="EnvLock Vault / Test"
 PORT=8080
@@ -102,12 +101,10 @@ JSON_PAYLOAD={"key": "value", "active": true}
 		t.Fatalf("failed to write initial .env: %v", err)
 	}
 
-	// 2. Run keygen
 	if err := keygenCmd.RunE(keygenCmd, nil); err != nil {
 		t.Fatalf("keygen failed: %v", err)
 	}
 
-	// Verify key files generated
 	if _, err := os.Stat("envlock.key"); err != nil {
 		t.Fatalf("envlock.key not found: %v", err)
 	}
@@ -115,12 +112,10 @@ JSON_PAYLOAD={"key": "value", "active": true}
 		t.Fatalf("envlock.pub not found: %v", err)
 	}
 
-	// 3. Run push
 	if err := pushCmd.RunE(pushCmd, nil); err != nil {
 		t.Fatalf("push failed: %v", err)
 	}
 
-	// Verify env.lock exists and validates against schema
 	envelope, err := vault.ReadVault(lockPath)
 	if err != nil {
 		t.Fatalf("failed to read generated vault: %v", err)
@@ -129,17 +124,14 @@ JSON_PAYLOAD={"key": "value", "active": true}
 		t.Fatalf("unexpected envelope content: %+v", envelope)
 	}
 
-	// 4. Delete local .env
 	if err := os.Remove(envPath); err != nil {
 		t.Fatalf("failed to remove .env: %v", err)
 	}
 
-	// 5. Run pull
 	if err := pullCmd.RunE(pullCmd, nil); err != nil {
 		t.Fatalf("pull failed: %v", err)
 	}
 
-	// 6. Verify byte-for-byte exact fidelity
 	decryptedBytes, err := env.ReadEnvFile(envPath)
 	if err != nil {
 		t.Fatalf("failed to read restored .env: %v", err)
@@ -153,16 +145,13 @@ JSON_PAYLOAD={"key": "value", "active": true}
 func TestMultiEnvironmentWorkflow(t *testing.T) {
 	tempDir := inTempProject(t)
 
-	// Generate key
 	_ = keygenCmd.RunE(keygenCmd, nil)
 
-	// Create .env.staging
 	stagingEnv := []byte("ENVIRONMENT=staging\nDEBUG=true\n")
 	stagingFile := filepath.Join(tempDir, ".env.staging")
 	stagingLock := filepath.Join(tempDir, "env.staging.lock")
 	_ = env.WriteEnvFile(stagingFile, stagingEnv)
 
-	// Push staging
 	flagEnv = "staging"
 	if err := pushCmd.RunE(pushCmd, nil); err != nil {
 		t.Fatalf("push staging failed: %v", err)
@@ -172,7 +161,6 @@ func TestMultiEnvironmentWorkflow(t *testing.T) {
 		t.Fatalf("staging lockfile not created: %v", err)
 	}
 
-	// Remove staging .env and pull
 	_ = os.Remove(stagingFile)
 	if err := pullCmd.RunE(pullCmd, nil); err != nil {
 		t.Fatalf("pull staging failed: %v", err)
@@ -201,11 +189,9 @@ func TestPullOverwriteProtection(t *testing.T) {
 		t.Fatalf("push failed: %v", err)
 	}
 
-	// Modify local file
 	modifiedContent := []byte("FOO=bar_modified\n")
 	_ = env.WriteEnvFile(envPath, modifiedContent)
 
-	// Pull with force = true should overwrite modified local file
 	flagPullForce = true
 	if err := pullCmd.RunE(pullCmd, nil); err != nil {
 		t.Fatalf("pull with force failed: %v", err)
@@ -640,7 +626,6 @@ func TestKeygenLocalFlag(t *testing.T) {
 }
 
 func TestKeygenInteractiveChoice(t *testing.T) {
-	// Test interactive choosing global
 	inTempProject(t)
 	withStdin(t, "g\n")
 	rootCmd.SetArgs([]string{"keygen"})
@@ -659,7 +644,6 @@ func TestKeygenInteractiveChoice(t *testing.T) {
 		t.Fatalf("global public key not found: %v", err)
 	}
 
-	// Test interactive choosing local
 	inTempProject(t)
 	withStdin(t, "l\n")
 	rootCmd.SetArgs([]string{"keygen"})
@@ -670,10 +654,204 @@ func TestKeygenInteractiveChoice(t *testing.T) {
 		t.Fatalf("local envlock.key not found: %v", err)
 	}
 
-	// Test conflict between -g and -l
 	inTempProject(t)
 	rootCmd.SetArgs([]string{"keygen", "-g", "-l"})
 	if err := rootCmd.Execute(); err == nil {
 		t.Fatal("keygen with both -g and -l must fail")
+	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe failed: %v", err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = old }()
+	fn()
+	w.Close()
+	out, _ := io.ReadAll(r)
+	r.Close()
+	return string(out)
+}
+
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe failed: %v", err)
+	}
+	old := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = old }()
+	fn()
+	w.Close()
+	out, _ := io.ReadAll(r)
+	r.Close()
+	return string(out)
+}
+
+func TestMultiKeyGlobalThenLocalRecoveryAndSourceOutput(t *testing.T) {
+	tempDir := inTempProject(t)
+	t.Setenv("NO_COLOR", "1")
+
+	if err := env.WriteEnvFile(filepath.Join(tempDir, ".env"), []byte("APP_ENV=dev\n")); err != nil {
+		t.Fatalf("write .env failed: %v", err)
+	}
+
+	flagKeygenGlobal = true
+	if err := keygenCmd.RunE(keygenCmd, nil); err != nil {
+		t.Fatalf("global keygen failed: %v", err)
+	}
+	flagKeygenGlobal = false
+
+	privGlobal, _, err := GlobalKeyPaths()
+	if err != nil {
+		t.Fatalf("GlobalKeyPaths failed: %v", err)
+	}
+
+	var pushErr error
+	pushOut := captureStdout(t, func() {
+		pushErr = pushCmd.RunE(pushCmd, nil)
+	})
+	if pushErr != nil {
+		t.Fatalf("initial global push failed: %v", pushErr)
+	}
+	if !strings.Contains(pushOut, privGlobal+" (global)") {
+		t.Fatalf("expected push output to mention global key source %q, got:\n%s", privGlobal, pushOut)
+	}
+
+	flagKeygenLocal = true
+	var keygenErr error
+	keygenOut := captureStdout(t, func() {
+		keygenErr = keygenCmd.RunE(keygenCmd, nil)
+	})
+	flagKeygenLocal = false
+	if keygenErr != nil {
+		t.Fatalf("local keygen failed: %v", keygenErr)
+	}
+	if !strings.Contains(keygenOut, "Global key already exists") || !strings.Contains(keygenOut, "Existing env.lock is not encrypted for this new key") {
+		t.Fatalf("expected keygen warnings for existing global key and env.lock, got:\n%s", keygenOut)
+	}
+	if !strings.Contains(keygenOut, "--key-file") {
+		t.Fatalf("expected keygen warning to include --key-file authorize hint, got:\n%s", keygenOut)
+	}
+
+	err = pushCmd.RunE(pushCmd, nil)
+	var unauthErr *unauthorizedError
+	if !errors.As(err, &unauthErr) {
+		t.Fatalf("expected unauthorizedError when local key shadows global key, got: %v", err)
+	}
+	if unauthErr.keySource != "./envlock.key (local)" {
+		t.Fatalf("unexpected unauthorized key source: %q", unauthErr.keySource)
+	}
+
+	errOut := captureStderr(t, func() {
+		printActionableError(err)
+	})
+	if !strings.Contains(errOut, "./envlock.key (local)") || !strings.Contains(errOut, privGlobal) || !strings.Contains(errOut, "el recipient add") {
+		t.Fatalf("expected error card to show source and alternate authorized key hint, got:\n%s", errOut)
+	}
+
+	localPubBytes, err := os.ReadFile("envlock.pub")
+	if err != nil {
+		t.Fatalf("read envlock.pub failed: %v", err)
+	}
+	flagKeyFile = privGlobal
+	if err := recipientAddCmd.RunE(recipientAddCmd, []string{strings.TrimSpace(string(localPubBytes))}); err != nil {
+		t.Fatalf("recipient add with global --key-file failed: %v", err)
+	}
+	flagKeyFile = ""
+
+	pushOut2 := captureStdout(t, func() {
+		pushErr = pushCmd.RunE(pushCmd, nil)
+	})
+	if pushErr != nil {
+		t.Fatalf("push after authorizing local key failed: %v", pushErr)
+	}
+	if !strings.Contains(pushOut2, "./envlock.key (local)") {
+		t.Fatalf("expected push output to mention local key source, got:\n%s", pushOut2)
+	}
+
+	var pullErr error
+	pullOut := captureStdout(t, func() {
+		pullErr = pullCmd.RunE(pullCmd, nil)
+	})
+	if pullErr != nil {
+		t.Fatalf("pull after authorizing local key failed: %v", pullErr)
+	}
+	if !strings.Contains(pullOut, "./envlock.key (local)") {
+		t.Fatalf("expected pull output to mention local key source, got:\n%s", pullOut)
+	}
+}
+
+func TestMultiKeyLocalThenGlobalAndRecipientDetails(t *testing.T) {
+	tempDir := inTempProject(t)
+	t.Setenv("NO_COLOR", "1")
+
+	if err := env.WriteEnvFile(filepath.Join(tempDir, ".env"), []byte("APP_ENV=prod\n")); err != nil {
+		t.Fatalf("write .env failed: %v", err)
+	}
+
+	flagKeygenLocal = true
+	if err := keygenCmd.RunE(keygenCmd, nil); err != nil {
+		t.Fatalf("local keygen failed: %v", err)
+	}
+	flagKeygenLocal = false
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("local push failed: %v", err)
+	}
+
+	flagKeygenGlobal = true
+	var keygenErr error
+	keygenOut := captureStdout(t, func() {
+		keygenErr = keygenCmd.RunE(keygenCmd, nil)
+	})
+	flagKeygenGlobal = false
+	if keygenErr != nil {
+		t.Fatalf("global keygen failed: %v", keygenErr)
+	}
+	if !strings.Contains(keygenOut, "Local ./envlock.key exists") || !strings.Contains(keygenOut, "Existing env.lock is not encrypted for this new key") {
+		t.Fatalf("expected keygen warnings for local precedence and existing env.lock, got:\n%s", keygenOut)
+	}
+
+	var pushErr error
+	pushOut := captureStdout(t, func() {
+		pushErr = pushCmd.RunE(pushCmd, nil)
+	})
+	if pushErr != nil {
+		t.Fatalf("push after global keygen should still succeed using local key: %v", pushErr)
+	}
+	if !strings.Contains(pushOut, "./envlock.key (local)") {
+		t.Fatalf("expected local key source in push output, got:\n%s", pushOut)
+	}
+
+	envelope, err := vault.ReadVault("env.lock")
+	if err != nil {
+		t.Fatalf("ReadVault failed: %v", err)
+	}
+	localRK, err := loadResolvedKey()
+	if err != nil {
+		t.Fatalf("loadResolvedKey failed: %v", err)
+	}
+	var buf bytes.Buffer
+	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), localRK)
+	if !strings.Contains(buf.String(), "Active Key: ./envlock.key (local)") || !strings.Contains(buf.String(), "Shadowed key(s):") {
+		t.Fatalf("expected active and shadowed key details, got:\n%s", buf.String())
+	}
+
+	privGlobal, _, _ := GlobalKeyPaths()
+	flagKeyFile = privGlobal
+	globalRK, err := loadResolvedKey()
+	flagKeyFile = ""
+	if err != nil {
+		t.Fatalf("loadResolvedKey for global failed: %v", err)
+	}
+	buf.Reset()
+	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), globalRK)
+	if !strings.Contains(buf.String(), "is not authorized in env.lock") || !strings.Contains(buf.String(), "./envlock.key (local)") {
+		t.Fatalf("expected unauthorized warning + alternate local key hint, got:\n%s", buf.String())
 	}
 }

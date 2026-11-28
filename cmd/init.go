@@ -65,7 +65,8 @@ var initCmd = &cobra.Command{
 		lines = append(lines, ui.Bold("Next steps:"))
 		if hasVault {
 			lines = append(lines, fmt.Sprintf("  1. Decrypt your secrets:  %s", ui.Highlight("envlock pull")))
-			lines = append(lines, fmt.Sprintf("     No access yet? Run '%s' and ask a teammate to run '%s'", ui.Highlight("envlock keygen"), ui.Highlight("envlock recipient add <key>")))
+			lines = append(lines, fmt.Sprintf("     No access yet? Run '%s' and ask a teammate", ui.Highlight("envlock keygen")))
+			lines = append(lines, fmt.Sprintf("     to run '%s'", ui.Highlight("envlock recipient add <key>")))
 		} else {
 			lines = append(lines, fmt.Sprintf("  1. Generate your identity key:  %s", ui.Highlight("envlock keygen")))
 			lines = append(lines, fmt.Sprintf("  2. Encrypt your secrets:        %s", ui.Highlight("envlock push")))

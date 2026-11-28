@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"crypto/ecdh"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -31,7 +30,7 @@ before overwriting unless --force / -y is supplied.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		paths := env.ResolvePaths(".", flagEnv, flagFile)
 
-		decrypted, err := decryptVault(paths.LockFile)
+		decrypted, rk, err := decryptVaultWithKey(paths.LockFile)
 		if err != nil {
 			return err
 		}
@@ -53,6 +52,7 @@ before overwriting unless --force / -y is supplied.`,
 		}
 
 		fmt.Println(ui.Success("Decrypted %s -> %s (byte-for-byte fidelity preserved)", paths.LockFile, paths.EnvFile))
+		fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
 		return nil
 	},
 }
@@ -100,39 +100,46 @@ func printEnvDiffSummary(local, remote []byte) {
 
 // decryptVault decrypts lockFile in memory; the caller must wipe the result.
 func decryptVault(lockFile string) ([]byte, error) {
+	plaintext, _, err := decryptVaultWithKey(lockFile)
+	return plaintext, err
+}
+
+func decryptVaultWithKey(lockFile string) ([]byte, *resolvedKey, error) {
 	envelope, err := vault.ReadVault(lockFile)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read vault %s: %w", lockFile, err)
+		return nil, nil, fmt.Errorf("failed to read vault %s: %w", lockFile, err)
 	}
-	privKey, err := loadPrivateKey()
+	rk, err := loadResolvedKey()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	plaintext, err := openVault(envelope, lockFile, privKey)
+	plaintext, err := openVault(envelope, lockFile, rk)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if keys, err := uniqueRecipients(envelope); err == nil {
 		if unknown, _ := unknownRecipients(lockFile, keys); len(unknown) > 0 {
 			fmt.Fprintln(os.Stderr, unknownRecipientsWarning(lockFile, unknown))
 		}
 	}
-	return plaintext, nil
+	return plaintext, rk, nil
 }
 
-func openVault(envelope *vault.VaultEnvelope, lockFile string, privKey *ecdh.PrivateKey) ([]byte, error) {
-	callerPubKeyStr := crypto.FormatPublicKey(privKey.PublicKey())
-
+func openVault(envelope *vault.VaultEnvelope, lockFile string, rk *resolvedKey) ([]byte, error) {
 	var matched *vault.RecipientEntry
 	for i := range envelope.Recipients {
-		if envelope.Recipients[i].PubKey == callerPubKeyStr {
+		if envelope.Recipients[i].PubKey == rk.pubStr {
 			matched = &envelope.Recipients[i]
 			break
 		}
 	}
 
 	if matched == nil {
-		return nil, fmt.Errorf("unauthorized: your public key (%s) is not authorized in %s", callerPubKeyStr, lockFile)
+		return nil, &unauthorizedError{
+			lockFile:  lockFile,
+			pubKey:    rk.pubStr,
+			keySource: rk.source,
+		}
 	}
 
 	ephPub, err := crypto.ParsePublicKey(matched.EphemeralPubKey)
@@ -140,7 +147,7 @@ func openVault(envelope *vault.VaultEnvelope, lockFile string, privKey *ecdh.Pri
 		return nil, fmt.Errorf("corrupt ephemeral public key in vault: %w", err)
 	}
 
-	dek, err := crypto.UnwrapDEK(matched.WrappedDEK, ephPub, privKey)
+	dek, err := crypto.UnwrapDEK(matched.WrappedDEK, ephPub, rk.key)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unwrap DEK: %w", err)
 	}

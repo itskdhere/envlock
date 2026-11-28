@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/itskdhere/envlock/pkg/ui"
+	"github.com/itskdhere/envlock/pkg/vault"
 	"github.com/spf13/cobra"
 )
 
@@ -58,7 +59,40 @@ func Execute() int {
 func printActionableError(err error) {
 	errStr := err.Error()
 
+	var unauthErr *unauthorizedError
 	switch {
+	case errors.As(err, &unauthErr):
+		msg := fmt.Sprintf("Your public key is not authorized in %s.\nKey:\n  %s",
+			unauthErr.lockFile, ui.Highlight(unauthErr.pubKey))
+		if unauthErr.keySource != "" {
+			msg += fmt.Sprintf("\nSource: %s", ui.Highlight(unauthErr.keySource))
+		}
+
+		var altKeys []keyCandidate
+		if env, readErr := vault.ReadVault(unauthErr.lockFile); readErr == nil {
+			altKeys = findAuthorizedCandidates(env.PubKeys(), unauthErr.pubKey, unauthErr.keySource)
+		}
+
+		targetFlags := envTargetFlagSuffix()
+		var hints []string
+		if len(altKeys) > 0 {
+			alt := altKeys[0]
+			msg += fmt.Sprintf("\n\nAnother key on this machine IS authorized:\n  %s", ui.Highlight(alt.source))
+			if alt.path != "" {
+				hints = append(hints,
+					fmt.Sprintf("• Authorize this key using the authorized key:\n    %s",
+						ui.Highlight(fmt.Sprintf("el recipient add%s %s --key-file %q", targetFlags, unauthErr.pubKey, alt.path))),
+					fmt.Sprintf("• Or pass --key-file to your command:\n    %s",
+						ui.Highlight(fmt.Sprintf("--key-file %q", alt.path))))
+			} else {
+				hints = append(hints,
+					fmt.Sprintf("• %s is authorized; clear overrides or authorize this key with it.", alt.source))
+			}
+		}
+		hints = append(hints, fmt.Sprintf("• Or ask an authorized teammate to run:\n    %s",
+			ui.Highlight(fmt.Sprintf("el recipient add%s %s", targetFlags, unauthErr.pubKey))))
+		fmt.Fprintln(os.Stderr, ui.ErrorCard("Authorization Failed", msg, strings.Join(hints, "\n")))
+
 	case strings.Contains(errStr, "unauthorized: your public key"):
 		pubKey := ""
 		if start := strings.Index(errStr, "(el_pub_"); start != -1 {
@@ -69,16 +103,16 @@ func printActionableError(err error) {
 		}
 		msg := "Your public key is not authorized in this vault."
 		if pubKey != "" {
-			msg += fmt.Sprintf("\nKey: %s", ui.Highlight(pubKey))
+			msg += fmt.Sprintf("\nKey:\n  %s", ui.Highlight(pubKey))
 		}
 		hint := fmt.Sprintf("Ask an authorized teammate to run:\n  %s", ui.Highlight(fmt.Sprintf("el recipient add %s", pubKey)))
 		fmt.Fprintln(os.Stderr, ui.ErrorCard("Authorization Failed", msg, hint))
 
 	case strings.Contains(errStr, "no private key found"):
-		msg := "EnvLock could not locate a private identity key.\n" +
-			ui.Subtle("Searched: --key-file, ENVLOCK_KEY, ENVLOCK_KEY_PATH, ./envlock.key, user config directory")
-		hint := fmt.Sprintf("• Generate a new key:       %s\n• Or specify existing key:  %s",
-			ui.Highlight("el keygen"), ui.Highlight("el pull --key-file <path>"))
+		msg := "Could not locate a private identity key.\n" +
+			ui.Subtle("Searched:\n  --key-file, ENVLOCK_KEY, ENVLOCK_KEY_PATH,\n  ./envlock.key, user config directory")
+		hint := fmt.Sprintf("• Generate a new key:  %s\n• Specify a key file:  %s",
+			ui.Highlight("el keygen"), ui.Highlight("--key-file <path>"))
 		fmt.Fprintln(os.Stderr, ui.ErrorCard("No Private Key Found", msg, hint))
 
 	case strings.Contains(errStr, "open .env") && (strings.Contains(errStr, "cannot find the file") || strings.Contains(errStr, "no such file")):

@@ -32,7 +32,7 @@ decrypt, or encrypts for your own key on the initial push.`,
 		}
 		defer crypto.WipeBytes(rawEnv)
 
-		privKey, err := loadPrivateKey()
+		rk, err := loadResolvedKey()
 		if err != nil {
 			return err
 		}
@@ -42,7 +42,7 @@ decrypt, or encrypts for your own key on the initial push.`,
 		switch {
 		case err == nil:
 			// Decrypting rejects a hand-edited recipient list, not a whole vault forged for extra keys.
-			decrypted, err := openVault(existingVault, paths.LockFile, privKey)
+			decrypted, err := openVault(existingVault, paths.LockFile, rk)
 			if err != nil {
 				return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 			}
@@ -56,7 +56,7 @@ decrypt, or encrypts for your own key on the initial push.`,
 				return err
 			}
 		case errors.Is(err, fs.ErrNotExist):
-			recipientPubKeys = []string{crypto.FormatPublicKey(privKey.PublicKey())}
+			recipientPubKeys = []string{rk.pubStr}
 		default:
 			return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 		}
@@ -71,6 +71,7 @@ decrypt, or encrypts for your own key on the initial push.`,
 		} else {
 			fmt.Println(ui.Success("Encrypted %s -> %s (%d recipient(s))", paths.EnvFile, paths.LockFile, len(recipientPubKeys)))
 		}
+		fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
 		fmt.Println(ui.Subtle("  Commit to Git: git add " + paths.LockFile))
 		return nil
 	},

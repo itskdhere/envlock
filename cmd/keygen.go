@@ -6,10 +6,12 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"slices"
 
 	"github.com/itskdhere/envlock/pkg/crypto"
 	"github.com/itskdhere/envlock/pkg/env"
 	"github.com/itskdhere/envlock/pkg/ui"
+	"github.com/itskdhere/envlock/pkg/vault"
 	"github.com/spf13/cobra"
 )
 
@@ -73,7 +75,6 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 			pubPath = "envlock.pub"
 		}
 
-		// Overwrite guard
 		if !flagKeygenForce {
 			if _, err := os.Stat(privPath); err == nil {
 				return fmt.Errorf("key file %q already exists. Use --force / -y to overwrite", privPath)
@@ -83,7 +84,6 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 			}
 		}
 
-		// Ensure target directory exists
 		if dir := filepath.Dir(privPath); dir != "" && dir != "." {
 			if err := os.MkdirAll(dir, 0700); err != nil {
 				return fmt.Errorf("failed to create directory %q: %w", dir, err)
@@ -94,7 +94,6 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 			return fmt.Errorf("failed to write private key to %q: %w", privPath, err)
 		}
 
-		// Write public key with 0644
 		if err := os.WriteFile(pubPath, []byte(pubFormatted+"\n"), 0644); err != nil {
 			return fmt.Errorf("failed to write public key to %q: %w", pubPath, err)
 		}
@@ -119,8 +118,40 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 		if !isGlobal && notGitIgnored(privPath) {
 			fmt.Println(ui.Warning("%s is not gitignored. Run 'envlock init' before committing, or use --global", privPath))
 		}
+		warnKeygenConflicts(isGlobal, flagKeygenOut, privPath, pubFormatted)
 		return nil
 	},
+}
+
+func warnKeygenConflicts(isGlobal bool, outDir, privPath, pubFormatted string) {
+	if isGlobal {
+		if _, err := os.Stat("envlock.key"); err == nil {
+			fmt.Println(ui.Warning("Local ./envlock.key exists in this directory and takes precedence over your global key"))
+		}
+	} else if outDir == "" {
+		if privGlobal, _, err := GlobalKeyPaths(); err == nil {
+			if _, err := os.Stat(privGlobal); err == nil {
+				fmt.Println(ui.Warning("Global key already exists at %s; ./envlock.key takes precedence in this directory", privGlobal))
+			}
+		}
+	}
+
+	lockFile := env.ResolvePaths(".", flagEnv, flagFile).LockFile
+	envelope, err := vault.ReadVault(lockFile)
+	if err != nil || slices.Contains(envelope.PubKeys(), pubFormatted) {
+		return
+	}
+
+	altKeys := findAuthorizedCandidates(envelope.PubKeys(), pubFormatted, privPath)
+	targetFlags := envTargetFlagSuffix()
+	if len(altKeys) > 0 && altKeys[0].path != "" {
+		fmt.Println(ui.Warning("Existing %s is not encrypted for this new key.\n  Authorize it using %s:\n    %s",
+			lockFile, altKeys[0].source,
+			ui.Highlight(fmt.Sprintf("el recipient add%s %s --key-file %q", targetFlags, pubFormatted, altKeys[0].path))))
+	} else {
+		fmt.Println(ui.Warning("Existing %s is not encrypted for this key yet.\n  Ask an authorized teammate to run:\n    %s",
+			lockFile, ui.Highlight(fmt.Sprintf("el recipient add%s %s", targetFlags, pubFormatted))))
+	}
 }
 
 func promptKeygenLocation() (bool, error) {
