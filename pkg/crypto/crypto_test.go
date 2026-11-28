@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"testing"
 )
 
@@ -37,7 +38,6 @@ func TestKeyFormattingAndParsing(t *testing.T) {
 		t.Fatalf("parsed private key bytes do not match original")
 	}
 
-	// Negative tests
 	if _, err := ParsePublicKey("bad_prefix_1234"); err == nil {
 		t.Errorf("expected error for bad prefix")
 	}
@@ -111,7 +111,6 @@ func TestAESPayloadRoundTrip(t *testing.T) {
 		t.Fatalf("decrypted text does not match plaintext byte-for-byte")
 	}
 
-	// Tamper test
 	tampered := make([]byte, len(ciphertext))
 	copy(tampered, ciphertext)
 	tampered[0] ^= 0xFF
@@ -150,7 +149,6 @@ func TestEnvelopeWrapAndUnwrap(t *testing.T) {
 		t.Fatalf("unwrapped DEK does not match original DEK")
 	}
 
-	// Unauthorized recipient attempt
 	privEve, _, err := GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateKeyPair failed: %v", err)
@@ -171,7 +169,6 @@ func TestMultiRecipientWrapping(t *testing.T) {
 		t.Fatalf("GenerateDEK failed: %v", err)
 	}
 
-	// Wrap for each recipient
 	ephPubAlice, wrapAlice, err := WrapDEK(dek, pubAlice)
 	if err != nil {
 		t.Fatalf("wrap for Alice failed: %v", err)
@@ -187,7 +184,6 @@ func TestMultiRecipientWrapping(t *testing.T) {
 		t.Fatalf("wrap for Charlie failed: %v", err)
 	}
 
-	// Each unwraps the exact same DEK
 	dekAlice, err := UnwrapDEK(wrapAlice, ephPubAlice, privAlice)
 	if err != nil {
 		t.Fatalf("Alice unwrap failed: %v", err)
@@ -220,5 +216,111 @@ func TestWipeBytes(t *testing.T) {
 		if b != 0 {
 			t.Fatalf("byte at index %d was not wiped: %d", i, b)
 		}
+	}
+}
+
+func BenchmarkGenerateKeyPair(b *testing.B) {
+	for b.Loop() {
+		if _, _, err := GenerateKeyPair(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkWrapUnwrapDEK(b *testing.B) {
+	priv, pub, err := GenerateKeyPair()
+	if err != nil {
+		b.Fatal(err)
+	}
+	dek, err := GenerateDEK()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ResetTimer()
+	for b.Loop() {
+		ephPub, wrapped, err := WrapDEK(dek, pub)
+		if err != nil {
+			b.Fatal(err)
+		}
+		unwrapped, err := UnwrapDEK(wrapped, ephPub, priv)
+		if err != nil {
+			b.Fatal(err)
+		}
+		WipeBytes(unwrapped)
+	}
+}
+
+func BenchmarkEncryptDecryptPayload(b *testing.B) {
+	dek, err := GenerateDEK()
+	if err != nil {
+		b.Fatal(err)
+	}
+	plaintext := bytes.Repeat([]byte("DATABASE_URL=postgres://user:pass@localhost:5432/app?sslmode=require\n"), 32)
+	aad := []byte(`["el_pub_test"]`)
+
+	b.SetBytes(int64(len(plaintext)))
+	b.ResetTimer()
+	for b.Loop() {
+		iv, ct, err := EncryptPayload(plaintext, dek, aad)
+		if err != nil {
+			b.Fatal(err)
+		}
+		out, err := DecryptPayload(ct, iv, dek, aad)
+		if err != nil {
+			b.Fatal(err)
+		}
+		WipeBytes(out)
+	}
+}
+
+func BenchmarkEnvelopeCycle3Recipients(b *testing.B) {
+	privs := make([]*ecdh.PrivateKey, 3)
+	pubs := make([]*ecdh.PublicKey, 3)
+	for i := range privs {
+		priv, pub, err := GenerateKeyPair()
+		if err != nil {
+			b.Fatal(err)
+		}
+		privs[i], pubs[i] = priv, pub
+	}
+	plaintext := bytes.Repeat([]byte("API_SECRET=example_secret_0123456789abcdef012345\n"), 40)
+	aad := []byte(`["el_pub_1","el_pub_2","el_pub_3"]`)
+
+	b.SetBytes(int64(len(plaintext)))
+	b.ResetTimer()
+	for b.Loop() {
+		dek, err := GenerateDEK()
+		if err != nil {
+			b.Fatal(err)
+		}
+		var targetEph *ecdh.PublicKey
+		var targetWrapped string
+		for i, pub := range pubs {
+			ephPub, wrapped, err := WrapDEK(dek, pub)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if i == 0 {
+				targetEph = ephPub
+				targetWrapped = wrapped
+			}
+		}
+		iv, ct, err := EncryptPayload(plaintext, dek, aad)
+		if err != nil {
+			b.Fatal(err)
+		}
+		WipeBytes(dek)
+
+		unwrappedDEK, err := UnwrapDEK(targetWrapped, targetEph, privs[0])
+		if err != nil {
+			b.Fatal(err)
+		}
+		out, err := DecryptPayload(ct, iv, unwrappedDEK, aad)
+		if err != nil {
+			b.Fatal(err)
+		}
+		WipeBytes(unwrappedDEK)
+		WipeBytes(out)
 	}
 }
