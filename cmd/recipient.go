@@ -21,7 +21,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var flagRecipientForce bool
+var (
+	flagRecipientForce    bool
+	errRecipientUnchanged = errors.New("recipient unchanged")
+)
 
 var recipientCmd = &cobra.Command{
 	Use:     "recipient",
@@ -42,27 +45,40 @@ var recipientListCmd = &cobra.Command{
 No private key is needed. A hand-edited list is only caught when the vault is decrypted.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		lockFile := env.ResolvePaths(".", flagEnv, flagFile).LockFile
-		envelope, err := vault.ReadVault(lockFile)
-		if err != nil {
-			return fmt.Errorf("failed to read vault %s: %w", lockFile, err)
-		}
-		pubKeys := envelope.PubKeys()
-
-		if !isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd()) {
-			for _, key := range pubKeys {
-				fmt.Println(key)
-			}
-			return nil
-		}
-
-		var activeKey *resolvedKey
-		if rk, err := loadResolvedKey(); err == nil {
-			activeKey = rk
-		}
-		printRecipientDetails(os.Stdout, lockFile, pubKeys, activeKey)
-		return nil
+		seen := make(map[string]bool)
+		return forEachTarget(lockFileOf, func(paths env.Paths) error {
+			return listRecipients(paths, seen)
+		})
 	},
+}
+
+func listRecipients(paths env.Paths, seen map[string]bool) error {
+	lockFile := paths.LockFile
+	envelope, err := vault.ReadVault(lockFile)
+	if err != nil {
+		return fmt.Errorf("failed to read vault %s: %w", lockFile, err)
+	}
+	pubKeys := envelope.PubKeys()
+
+	if !isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd()) {
+		for _, key := range pubKeys {
+			if flagRecursive && seen != nil {
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+			}
+			fmt.Println(key)
+		}
+		return nil
+	}
+
+	var activeKey *resolvedKey
+	if rk, err := loadResolvedKey(); err == nil {
+		activeKey = rk
+	}
+	printRecipientDetails(os.Stdout, lockFile, pubKeys, activeKey)
+	return nil
 }
 
 func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, activeKey *resolvedKey) {
@@ -91,7 +107,7 @@ func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, activ
 			alt := altKeys[0]
 			if alt.path != "" {
 				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf("  Authorized key available at %s; authorize active key with:", alt.source)))
-				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf("    el recipient add%s %s --key-file %q", envTargetFlagSuffix(), activeKey.pubStr, alt.path)))
+				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf(`    el recipient add%s %s --key-file "%s"`, targetFlagForLock(lockFile), activeKey.pubStr, alt.path)))
 			} else {
 				fmt.Fprintln(w, ui.Subtle(fmt.Sprintf("  Authorized key available via %s", alt.source)))
 			}
@@ -116,16 +132,25 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 		if err != nil {
 			return err
 		}
-		lockFile, err := editRecipients(func(keys []string, _ string) ([]string, error) {
-			if slices.Contains(keys, key) {
-				return nil, fmt.Errorf("%s is already a recipient", key)
+		return forEachTarget(lockFileOf, func(paths env.Paths) error {
+			err := editRecipients(paths.LockFile, func(keys []string, _ string) ([]string, error) {
+				if slices.Contains(keys, key) {
+					return nil, errRecipientUnchanged
+				}
+				return append(keys, key), nil
+			})
+			if errors.Is(err, errRecipientUnchanged) {
+				if flagRecursive {
+					fmt.Println(ui.Info("%s is already a recipient of %s; skipping", shortPubKey(key), paths.LockFile))
+					return nil
+				}
+				return fmt.Errorf("%s is already a recipient", key)
 			}
-			return append(keys, key), nil
+			if err == nil {
+				fmt.Println(ui.Subtle("  Commit to Git: git add " + paths.LockFile))
+			}
+			return err
 		})
-		if err == nil {
-			fmt.Println(ui.Subtle("  Commit to Git: git add " + lockFile))
-		}
-		return err
 	},
 }
 
@@ -143,25 +168,35 @@ had the plaintext, so rotate the secrets it could read.`,
 		if err != nil {
 			return err
 		}
-		lockFile, err := editRecipients(func(keys []string, self string) ([]string, error) {
-			i := slices.Index(keys, key)
-			if i < 0 {
-				return nil, fmt.Errorf("%s is not a recipient", key)
+		return forEachTarget(lockFileOf, func(paths env.Paths) error {
+			lockFile := paths.LockFile
+			err := editRecipients(lockFile, func(keys []string, self string) ([]string, error) {
+				i := slices.Index(keys, key)
+				if i < 0 {
+					return nil, errRecipientUnchanged
+				}
+				if len(keys) == 1 {
+					return nil, errors.New("refusing to remove the last recipient: nobody could decrypt the vault")
+				}
+				if key == self && !flagRecipientForce && !confirm("Remove your own key? You won't be able to decrypt the vault anymore") {
+					return nil, errors.New("aborted: your key was not removed")
+				}
+				return slices.Delete(keys, i, i+1), nil
+			})
+			if errors.Is(err, errRecipientUnchanged) {
+				if flagRecursive {
+					fmt.Println(ui.Info("%s is not a recipient of %s; skipping", shortPubKey(key), lockFile))
+					return nil
+				}
+				return fmt.Errorf("%s is not a recipient", key)
 			}
-			if len(keys) == 1 {
-				return nil, errors.New("refusing to remove the last recipient: nobody could decrypt the vault")
+			if err != nil {
+				return err
 			}
-			if key == self && !flagRecipientForce && !confirm("Remove your own key? You won't be able to decrypt the vault anymore") {
-				return nil, errors.New("aborted: your key was not removed")
-			}
-			return slices.Delete(keys, i, i+1), nil
+			fmt.Println(ui.Warning("%s can still decrypt older %s versions in Git history. Rotate the secrets it could read", key, lockFile))
+			fmt.Println(ui.Subtle("  Commit to Git: git add " + lockFile))
+			return nil
 		})
-		if err != nil {
-			return err
-		}
-		fmt.Println(ui.Warning("%s can still decrypt older %s versions in Git history. Rotate the secrets it could read", key, lockFile))
-		fmt.Println(ui.Subtle("  Commit to Git: git add " + lockFile))
-		return nil
 	},
 }
 
@@ -254,44 +289,46 @@ func knownRecipientsFile(lockFile string) string {
 	return filepath.Join(dir, "envlock", "known", hex.EncodeToString(sum[:]))
 }
 
-func editRecipients(edit func(keys []string, self string) ([]string, error)) (lockFile string, err error) {
-	lockFile = env.ResolvePaths(".", flagEnv, flagFile).LockFile
+func editRecipients(lockFile string, edit func(keys []string, self string) ([]string, error)) error {
 	envelope, err := vault.ReadVault(lockFile)
 	if err != nil {
-		return "", fmt.Errorf("failed to read vault %s: %w", lockFile, err)
+		return fmt.Errorf("failed to read vault %s: %w", lockFile, err)
 	}
 	rk, err := loadResolvedKey()
 	if err != nil {
-		return "", err
+		return err
 	}
 	plaintext, err := openVault(envelope, lockFile, rk)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer crypto.WipeBytes(plaintext)
 
 	keys, err := uniqueRecipients(envelope)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err := confirmNewRecipients(lockFile, keys, flagRecipientForce); err != nil {
-		return "", err
+		return err
 	}
 	keys, err = edit(keys, rk.pubStr)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err := sealVault(lockFile, plaintext, keys); err != nil {
-		return "", err
+		return err
 	}
 
 	fmt.Println(ui.Success("Re-encrypted %s for %d recipient(s)", lockFile, len(keys)))
-	return lockFile, nil
+	return nil
 }
 
 func init() {
 	for _, c := range []*cobra.Command{recipientAddCmd, recipientRemoveCmd} {
 		c.Flags().BoolVarP(&flagRecipientForce, "force", "y", false, "Skip confirmations for unfamiliar recipients and removing your own key")
+	}
+	for _, c := range []*cobra.Command{recipientListCmd, recipientAddCmd, recipientRemoveCmd} {
+		c.Flags().BoolVarP(&flagRecursive, "recursive", "r", false, "Act on every env.lock in this directory and its subdirectories")
 	}
 	recipientCmd.AddCommand(recipientListCmd, recipientAddCmd, recipientRemoveCmd)
 	rootCmd.AddCommand(recipientCmd)

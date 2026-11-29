@@ -15,29 +15,17 @@ import (
 	"github.com/mattn/go-isatty"
 )
 
-type keySourceKind int
-
-const (
-	keySourceFlag keySourceKind = iota
-	keySourceEnv
-	keySourceEnvPath
-	keySourceLocal
-	keySourceGlobal
-)
-
 type resolvedKey struct {
 	key    *ecdh.PrivateKey
 	pubStr string
 	source string
 	path   string
-	kind   keySourceKind
 }
 
 type keyCandidate struct {
 	pubStr string
 	source string
 	path   string
-	kind   keySourceKind
 }
 
 type unauthorizedError struct {
@@ -64,7 +52,6 @@ func DefaultKeyDir() (string, error) {
 	return filepath.Join(configDir, "envlock", "keys"), nil
 }
 
-// GlobalKeyPaths returns the path for the global private and public keys.
 func GlobalKeyPaths() (privPath string, pubPath string, err error) {
 	dir, err := DefaultKeyDir()
 	if err != nil {
@@ -73,53 +60,115 @@ func GlobalKeyPaths() (privPath string, pubPath string, err error) {
 	return filepath.Join(dir, "default.key"), filepath.Join(dir, "default.pub"), nil
 }
 
+// stdinKey caches --key-file - across vaults during --recursive because stdin cannot be reread.
+var (
+	cacheStdinKey bool
+	stdinKey      string
+)
+
 // ResolvePrivateKey returns the private key from the first source that has one:
 // --key-file (path or "-" for stdin), ENVLOCK_KEY, ENVLOCK_KEY_PATH, ./envlock.key, global default.key.
 func ResolvePrivateKey(keyFileFlag string) (string, error) {
-	raw, _, _, _, err := resolvePrivateKeyWithSource(keyFileFlag)
+	raw, _, _, err := resolvePrivateKeyWithSource(keyFileFlag)
 	return raw, err
 }
 
-func resolvePrivateKeyWithSource(keyFileFlag string) (raw string, source string, path string, kind keySourceKind, err error) {
+func resolvePrivateKeyWithSource(keyFileFlag string) (raw string, source string, path string, err error) {
 	if keyFileFlag != "" {
 		if keyFileFlag == "-" {
+			if cacheStdinKey && stdinKey != "" {
+				return stdinKey, "stdin (--key-file -)", "", nil
+			}
 			line, err := readLine(os.Stdin)
 			if err != nil {
-				return "", "", "", keySourceFlag, fmt.Errorf("failed to read private key from stdin: %w", err)
+				return "", "", "", fmt.Errorf("failed to read private key from stdin: %w", err)
 			}
-			return strings.TrimSpace(line), "stdin (--key-file -)", "", keySourceFlag, nil
+			trimmed := strings.TrimSpace(line)
+			if cacheStdinKey {
+				stdinKey = trimmed
+			}
+			return trimmed, "stdin (--key-file -)", "", nil
 		}
 		data, err := os.ReadFile(keyFileFlag)
 		if err != nil {
-			return "", "", "", keySourceFlag, fmt.Errorf("failed to read private key file %q: %w", keyFileFlag, err)
+			return "", "", "", fmt.Errorf("failed to read private key file %q: %w", keyFileFlag, err)
 		}
-		return strings.TrimSpace(string(data)), fmt.Sprintf("%s (--key-file)", keyFileFlag), keyFileFlag, keySourceFlag, nil
+		return strings.TrimSpace(string(data)), fmt.Sprintf("%s (--key-file)", keyFileFlag), keyFileFlag, nil
 	}
 
 	if keyEnv := strings.TrimSpace(os.Getenv("ENVLOCK_KEY")); keyEnv != "" {
-		return keyEnv, "ENVLOCK_KEY", "", keySourceEnv, nil
+		return keyEnv, "ENVLOCK_KEY", "", nil
 	}
 
 	if keyPathEnv := strings.TrimSpace(os.Getenv("ENVLOCK_KEY_PATH")); keyPathEnv != "" {
 		data, err := os.ReadFile(keyPathEnv)
 		if err != nil {
-			return "", "", "", keySourceEnvPath, fmt.Errorf("failed to read private key from ENVLOCK_KEY_PATH %q: %w", keyPathEnv, err)
+			return "", "", "", fmt.Errorf("failed to read private key from ENVLOCK_KEY_PATH %q: %w", keyPathEnv, err)
 		}
-		return strings.TrimSpace(string(data)), fmt.Sprintf("%s (ENVLOCK_KEY_PATH)", keyPathEnv), keyPathEnv, keySourceEnvPath, nil
+		return strings.TrimSpace(string(data)), fmt.Sprintf("%s (ENVLOCK_KEY_PATH)", keyPathEnv), keyPathEnv, nil
 	}
 
-	localKey := "envlock.key"
-	if data, err := os.ReadFile(localKey); err == nil {
-		return strings.TrimSpace(string(data)), "./envlock.key (local)", localKey, keySourceLocal, nil
+	if data, source, path, ok := findLocalKey(); ok {
+		return data, source, path, nil
 	}
 
 	if privGlobal, _, err := GlobalKeyPaths(); err == nil {
 		if data, err := os.ReadFile(privGlobal); err == nil {
-			return strings.TrimSpace(string(data)), fmt.Sprintf("%s (global)", privGlobal), privGlobal, keySourceGlobal, nil
+			return strings.TrimSpace(string(data)), fmt.Sprintf("%s (global)", privGlobal), privGlobal, nil
 		}
 	}
 
-	return "", "", "", keySourceFlag, errors.New("no private key found. Set ENVLOCK_KEY, use --key-file, or run 'envlock keygen'")
+	return "", "", "", errors.New("no private key found. Set ENVLOCK_KEY, use --key-file, or run 'envlock keygen'")
+}
+
+// Stop at .git so keys outside the repository are never picked up.
+func findLocalKey() (data, source, path string, ok bool) {
+	if raw, err := os.ReadFile("envlock.key"); err == nil {
+		return strings.TrimSpace(string(raw)), "./envlock.key (local)", "envlock.key", true
+	}
+
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", "", "", false
+	}
+
+	var ancestors []string
+	inGitRepo := false
+	dir := wd
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			inGitRepo = true
+			if dir != wd {
+				ancestors = append(ancestors, dir)
+			}
+			break
+		}
+		if dir != wd {
+			ancestors = append(ancestors, dir)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	if !inGitRepo {
+		return "", "", "", false
+	}
+
+	for _, d := range ancestors {
+		candidate := filepath.Join(d, "envlock.key")
+		raw, err := os.ReadFile(candidate)
+		if err != nil {
+			continue
+		}
+		displayPath := candidate
+		if rel, err := filepath.Rel(wd, candidate); err == nil {
+			displayPath = filepath.ToSlash(rel)
+		}
+		return strings.TrimSpace(string(raw)), fmt.Sprintf("%s (local)", displayPath), displayPath, true
+	}
+	return "", "", "", false
 }
 
 // readLine reads a byte at a time so the rest of stdin stays unread for the command or a prompt.
@@ -156,7 +205,7 @@ func confirm(question string) bool {
 }
 
 func loadResolvedKey() (*resolvedKey, error) {
-	keyStr, source, path, kind, err := resolvePrivateKeyWithSource(flagKeyFile)
+	keyStr, source, path, err := resolvePrivateKeyWithSource(flagKeyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -169,16 +218,7 @@ func loadResolvedKey() (*resolvedKey, error) {
 		pubStr: crypto.FormatPublicKey(privKey.PublicKey()),
 		source: source,
 		path:   path,
-		kind:   kind,
 	}, nil
-}
-
-func loadPrivateKey() (*ecdh.PrivateKey, error) {
-	rk, err := loadResolvedKey()
-	if err != nil {
-		return nil, err
-	}
-	return rk.key, nil
 }
 
 func shortPubKey(pub string) string {
@@ -197,44 +237,40 @@ func listOtherKeyCandidates(activePubKey, activeSource string) []keyCandidate {
 		raw    string
 		source string
 		path   string
-		kind   keySourceKind
 	}
 
-	var raw []rawCandidate
+	var rawCandidates []rawCandidate
 	if keyEnv := strings.TrimSpace(os.Getenv("ENVLOCK_KEY")); keyEnv != "" {
-		raw = append(raw, rawCandidate{raw: keyEnv, source: "ENVLOCK_KEY", kind: keySourceEnv})
+		rawCandidates = append(rawCandidates, rawCandidate{raw: keyEnv, source: "ENVLOCK_KEY"})
 	}
 	if keyPathEnv := strings.TrimSpace(os.Getenv("ENVLOCK_KEY_PATH")); keyPathEnv != "" {
 		if data, err := os.ReadFile(keyPathEnv); err == nil {
-			raw = append(raw, rawCandidate{
+			rawCandidates = append(rawCandidates, rawCandidate{
 				raw:    strings.TrimSpace(string(data)),
 				source: fmt.Sprintf("%s (ENVLOCK_KEY_PATH)", keyPathEnv),
 				path:   keyPathEnv,
-				kind:   keySourceEnvPath,
 			})
 		}
 	}
-	if data, err := os.ReadFile("envlock.key"); err == nil {
-		raw = append(raw, rawCandidate{
-			raw:    strings.TrimSpace(string(data)),
-			source: "./envlock.key (local)",
-			path:   "envlock.key",
-			kind:   keySourceLocal,
+	if raw, source, path, ok := findLocalKey(); ok {
+		rawCandidates = append(rawCandidates, rawCandidate{
+			raw:    raw,
+			source: source,
+			path:   path,
 		})
 	}
 	if privGlobal, _, err := GlobalKeyPaths(); err == nil {
 		if data, err := os.ReadFile(privGlobal); err == nil {
-			raw = append(raw, rawCandidate{
+			rawCandidates = append(rawCandidates, rawCandidate{
 				raw:    strings.TrimSpace(string(data)),
 				source: fmt.Sprintf("%s (global)", privGlobal),
 				path:   privGlobal,
-				kind:   keySourceGlobal,
 			})
 		}
 	}
 
 	var candidates []keyCandidate
-	for _, c := range raw {
+	for _, c := range rawCandidates {
 		if c.source == activeSource {
 			continue
 		}
@@ -250,7 +286,6 @@ func listOtherKeyCandidates(activePubKey, activeSource string) []keyCandidate {
 			pubStr: pubStr,
 			source: c.source,
 			path:   c.path,
-			kind:   c.kind,
 		})
 	}
 	return candidates
@@ -266,12 +301,24 @@ func findAuthorizedCandidates(vaultPubKeys []string, activePubKey, activeSource 
 	return authorized
 }
 
-func envTargetFlagSuffix() string {
+func targetFlagForLock(lockFile string) string {
+	if flagFile != "" {
+		return fmt.Sprintf(` -f "%s"`, flagFile)
+	}
+	dir := filepath.Dir(lockFile)
+	if dir != "." && dir != "" {
+		base := filepath.Base(lockFile)
+		envName := ".env"
+		if strings.HasPrefix(base, "env.") && strings.HasSuffix(base, ".lock") {
+			suffix := strings.TrimSuffix(strings.TrimPrefix(base, "env."), ".lock")
+			if suffix != "" {
+				envName = ".env." + suffix
+			}
+		}
+		return fmt.Sprintf(` -f "%s"`, filepath.ToSlash(filepath.Join(dir, envName)))
+	}
 	if flagEnv != "" {
 		return fmt.Sprintf(" -e %s", flagEnv)
-	}
-	if flagFile != "" {
-		return fmt.Sprintf(" -f %q", flagFile)
 	}
 	return ""
 }

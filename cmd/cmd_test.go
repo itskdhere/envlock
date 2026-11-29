@@ -43,9 +43,9 @@ func inTempProject(t *testing.T) string {
 		t.Setenv(v, config)
 	}
 	withStdin(t, "")
-	flagEnv, flagFile, flagKeyFile = "", "", ""
+	flagEnv, flagFile, flagKeyFile, cacheStdinKey, stdinKey = "", "", "", false, ""
 	flagKeygenGlobal, flagKeygenLocal, flagKeygenOut, flagKeygenStdout, flagKeygenForce = false, false, "", false, false
-	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce = false, false, false, false
+	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce, flagRecursive = false, false, false, false, false
 	resetHelpFlags(rootCmd)
 	return dir
 }
@@ -399,6 +399,205 @@ func TestRecipientCommandsFollowEnvFlag(t *testing.T) {
 	}
 	if _, err := os.Stat("env.lock"); !os.IsNotExist(err) {
 		t.Fatal("-e prod must not touch env.lock")
+	}
+}
+
+func TestRecursiveCoversSubdirectories(t *testing.T) {
+	inTempProject(t)
+
+	owner, _, _ := crypto.GenerateKeyPair()
+	_, matePub, _ := crypto.GenerateKeyPair()
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
+	for _, d := range []string{".", filepath.Join("services", "api"), ".venv", "node_modules", "web"} {
+		_ = os.MkdirAll(d, 0755)
+		if d != "web" {
+			_ = env.WriteEnvFile(filepath.Join(d, ".env"), []byte("DIR="+d+"\n"))
+		}
+	}
+
+	flagRecursive = true
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push -r failed: %v", err)
+	}
+	for d, want := range map[string]bool{".": true, filepath.Join("services", "api"): true, ".venv": false, "node_modules": false, "web": false} {
+		if _, err := os.Stat(filepath.Join(d, "env.lock")); (err == nil) != want {
+			t.Fatalf("push -r: env.lock in %q exists=%v, want %v", d, err == nil, want)
+		}
+	}
+
+	if err := recipientAddCmd.RunE(recipientAddCmd, []string{crypto.FormatPublicKey(matePub)}); err != nil {
+		t.Fatalf("recipient add -r failed: %v", err)
+	}
+	for _, d := range []string{".", filepath.Join("services", "api")} {
+		_ = os.Remove(filepath.Join(d, ".env"))
+		if v, err := vault.ReadVault(filepath.Join(d, "env.lock")); err != nil || len(v.Recipients) != 2 {
+			t.Fatalf("recipient add -r must re-encrypt %s: %v", d, err)
+		}
+	}
+
+	t.Setenv("ENVLOCK_KEY", "")
+	flagKeyFile = "-"
+	withStdin(t, crypto.FormatPrivateKey(owner)+"\n")
+	if err := pullCmd.RunE(pullCmd, nil); err != nil {
+		t.Fatalf("pull -r --key-file - failed: %v", err)
+	}
+	if stdinKey != "" || cacheStdinKey {
+		t.Fatal("stdinKey cache must be cleared after recursive command finishes")
+	}
+	for _, d := range []string{".", filepath.Join("services", "api")} {
+		if got, _ := env.ReadEnvFile(filepath.Join(d, ".env")); string(got) != "DIR="+d+"\n" {
+			t.Fatalf("pull -r restored %q in %s", got, d)
+		}
+	}
+
+	flagFile = ".env"
+	if err := pullCmd.RunE(pullCmd, nil); err == nil {
+		t.Fatal("--recursive with --file must fail")
+	}
+}
+
+func TestRecursivePartialFailureAndSubdirHint(t *testing.T) {
+	inTempProject(t)
+	t.Setenv("NO_COLOR", "1")
+
+	owner, _, _ := crypto.GenerateKeyPair()
+	other, _, _ := crypto.GenerateKeyPair()
+	if err := os.MkdirAll(filepath.Join("services", "api"), 0755); err != nil {
+		t.Fatalf("mkdir failed: %v", err)
+	}
+	if err := env.WriteEnvFile(".env", []byte("ROOT=1\n")); err != nil {
+		t.Fatalf("write root .env failed: %v", err)
+	}
+	if err := env.WriteEnvFile(filepath.Join("services", "api", ".env"), []byte("API=1\n")); err != nil {
+		t.Fatalf("write subdir .env failed: %v", err)
+	}
+
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("root push failed: %v", err)
+	}
+
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(other))
+	flagFile = filepath.Join("services", "api", ".env")
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("subdir push failed: %v", err)
+	}
+	flagFile = ""
+
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
+	flagRecursive = true
+	var pushErr error
+	errOut := captureStderr(t, func() {
+		pushErr = pushCmd.RunE(pushCmd, nil)
+	})
+	if pushErr == nil || !strings.Contains(pushErr.Error(), "1 of 2") {
+		t.Fatalf("expected partial failure summary, got: %v", pushErr)
+	}
+	if !strings.Contains(errOut, "services/api/.env") {
+		t.Fatalf("expected subdir -f hint in authorization error, got:\n%s", errOut)
+	}
+}
+
+func TestRecursiveIdempotencyDedupAndFlagConflicts(t *testing.T) {
+	inTempProject(t)
+
+	owner, _, _ := crypto.GenerateKeyPair()
+	_, matePub, _ := crypto.GenerateKeyPair()
+	matePubStr := crypto.FormatPublicKey(matePub)
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
+
+	for _, d := range []string{".", filepath.Join("apps", "api")} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatalf("mkdir failed: %v", err)
+		}
+		if err := env.WriteEnvFile(filepath.Join(d, ".env"), []byte("DIR="+d+"\n")); err != nil {
+			t.Fatalf("write .env failed: %v", err)
+		}
+	}
+
+	flagRecursive = true
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push -r failed: %v", err)
+	}
+	flagRecursive = false
+
+	if err := recipientAddCmd.RunE(recipientAddCmd, []string{matePubStr}); err != nil {
+		t.Fatalf("single add failed: %v", err)
+	}
+	flagRecursive = true
+	if err := recipientAddCmd.RunE(recipientAddCmd, []string{matePubStr}); err != nil {
+		t.Fatalf("recipient add -r must skip already-authorized vaults: %v", err)
+	}
+
+	lsOut := captureStdout(t, func() {
+		if err := recipientListCmd.RunE(recipientListCmd, nil); err != nil {
+			t.Fatalf("recipient ls -r failed: %v", err)
+		}
+	})
+	lines := strings.Fields(strings.TrimSpace(lsOut))
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 deduplicated keys from piped recipient ls -r, got %d:\n%s", len(lines), lsOut)
+	}
+	flagRecursive = false
+
+	flagFile = filepath.Join("apps", "api", "env.lock")
+	if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{matePubStr}); err != nil {
+		t.Fatalf("recipient rm -f env.lock failed: %v", err)
+	}
+	flagFile = ""
+
+	flagRecursive = true
+	if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{matePubStr}); err != nil {
+		t.Fatalf("recipient rm -r must skip vaults without the key: %v", err)
+	}
+	flagRecursive = false
+
+	flagFile = ".env"
+	flagEnv = "prod"
+	if err := pushCmd.RunE(pushCmd, nil); err == nil {
+		t.Fatal("push with both -f and -e must fail")
+	}
+	if err := initCmd.RunE(initCmd, nil); err == nil {
+		t.Fatal("init with both -f and -e must fail")
+	}
+	var exitErr *exitError
+	if err := runCmd.RunE(runCmd, []string{"echo"}); !errors.As(err, &exitErr) || exitErr.code != 125 {
+		t.Fatalf("run with both -f and -e: expected exit 125, got %v", err)
+	}
+}
+
+func TestLocalKeyWalksUpToGitRootOnly(t *testing.T) {
+	outer := inTempProject(t)
+
+	outerPriv, _, _ := crypto.GenerateKeyPair()
+	if err := env.WriteEnvFile(filepath.Join(outer, "envlock.key"), []byte(crypto.FormatPrivateKey(outerPriv)+"\n")); err != nil {
+		t.Fatalf("write outer key failed: %v", err)
+	}
+
+	repo := filepath.Join(outer, "repo")
+	apiDir := filepath.Join(repo, "apps", "api")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0755); err != nil {
+		t.Fatalf("mkdir .git failed: %v", err)
+	}
+	if err := os.MkdirAll(apiDir, 0755); err != nil {
+		t.Fatalf("mkdir apiDir failed: %v", err)
+	}
+
+	t.Chdir(apiDir)
+	if _, err := ResolvePrivateKey(""); err == nil {
+		t.Fatal("must not escape above .git root to pick up outer envlock.key")
+	}
+
+	repoPriv, _, _ := crypto.GenerateKeyPair()
+	if err := env.WriteEnvFile(filepath.Join(repo, "envlock.key"), []byte(crypto.FormatPrivateKey(repoPriv)+"\n")); err != nil {
+		t.Fatalf("write repo key failed: %v", err)
+	}
+	rk, err := loadResolvedKey()
+	if err != nil {
+		t.Fatalf("expected repo root key from subdirectory: %v", err)
+	}
+	if rk.source != "../../envlock.key (local)" {
+		t.Fatalf("source = %q, want %q", rk.source, "../../envlock.key (local)")
 	}
 }
 

@@ -4,19 +4,22 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/itskdhere/envlock/pkg/env"
 	"github.com/itskdhere/envlock/pkg/ui"
 	"github.com/itskdhere/envlock/pkg/vault"
 	"github.com/spf13/cobra"
 )
 
 var (
-	flagEnv     string
-	flagFile    string
-	flagKeyFile string
-	flagVersion bool
+	flagEnv       string
+	flagFile      string
+	flagKeyFile   string
+	flagVersion   bool
+	flagRecursive bool
 )
 
 var rootCmd = &cobra.Command{
@@ -73,7 +76,7 @@ func printActionableError(err error) {
 			altKeys = findAuthorizedCandidates(env.PubKeys(), unauthErr.pubKey, unauthErr.keySource)
 		}
 
-		targetFlags := envTargetFlagSuffix()
+		targetFlags := targetFlagForLock(unauthErr.lockFile)
 		var hints []string
 		if len(altKeys) > 0 {
 			alt := altKeys[0]
@@ -81,32 +84,20 @@ func printActionableError(err error) {
 			if alt.path != "" {
 				hints = append(hints,
 					fmt.Sprintf("• Authorize this key using the authorized key:\n    %s",
-						ui.Highlight(fmt.Sprintf("el recipient add%s %s --key-file %q", targetFlags, unauthErr.pubKey, alt.path))),
+						ui.Highlight(fmt.Sprintf(`el recipient add%s %s --key-file "%s"`, targetFlags, unauthErr.pubKey, alt.path))),
 					fmt.Sprintf("• Or pass --key-file to your command:\n    %s",
-						ui.Highlight(fmt.Sprintf("--key-file %q", alt.path))))
+						ui.Highlight(fmt.Sprintf(`--key-file "%s"`, alt.path))))
 			} else {
 				hints = append(hints,
 					fmt.Sprintf("• %s is authorized; clear overrides or authorize this key with it.", alt.source))
 			}
+			hints = append(hints, fmt.Sprintf("• Or ask an authorized teammate to run:\n    %s",
+				ui.Highlight(fmt.Sprintf("el recipient add%s %s", targetFlags, unauthErr.pubKey))))
+		} else {
+			hints = append(hints, fmt.Sprintf("Ask an authorized teammate to run:\n  %s",
+				ui.Highlight(fmt.Sprintf("el recipient add%s %s", targetFlags, unauthErr.pubKey))))
 		}
-		hints = append(hints, fmt.Sprintf("• Or ask an authorized teammate to run:\n    %s",
-			ui.Highlight(fmt.Sprintf("el recipient add%s %s", targetFlags, unauthErr.pubKey))))
 		fmt.Fprintln(os.Stderr, ui.ErrorCard("Authorization Failed", msg, strings.Join(hints, "\n")))
-
-	case strings.Contains(errStr, "unauthorized: your public key"):
-		pubKey := ""
-		if start := strings.Index(errStr, "(el_pub_"); start != -1 {
-			end := strings.Index(errStr[start:], ")")
-			if end != -1 {
-				pubKey = errStr[start+1 : start+end]
-			}
-		}
-		msg := "Your public key is not authorized in this vault."
-		if pubKey != "" {
-			msg += fmt.Sprintf("\nKey:\n  %s", ui.Highlight(pubKey))
-		}
-		hint := fmt.Sprintf("Ask an authorized teammate to run:\n  %s", ui.Highlight(fmt.Sprintf("el recipient add %s", pubKey)))
-		fmt.Fprintln(os.Stderr, ui.ErrorCard("Authorization Failed", msg, hint))
 
 	case strings.Contains(errStr, "no private key found"):
 		msg := "Could not locate a private identity key.\n" +
@@ -125,6 +116,55 @@ func printActionableError(err error) {
 		fmt.Fprintln(os.Stderr, ui.Error("%s", errStr))
 	}
 }
+
+func resolvePaths() (env.Paths, error) {
+	if flagFile != "" && flagEnv != "" {
+		return env.Paths{}, errors.New("cannot specify both --file and --env")
+	}
+	return env.ResolvePaths(".", flagEnv, flagFile), nil
+}
+
+func forEachTarget(input func(env.Paths) string, fn func(env.Paths) error) error {
+	if !flagRecursive {
+		paths, err := resolvePaths()
+		if err != nil {
+			return err
+		}
+		return fn(paths)
+	}
+	if flagFile != "" {
+		return errors.New("--recursive can't be combined with --file")
+	}
+
+	name := filepath.Base(input(env.ResolvePaths(".", flagEnv, "")))
+	dirs := env.FindDirs(".", name)
+	if len(dirs) == 0 {
+		return fmt.Errorf("no %s found in this directory or below", name)
+	}
+	if len(dirs) == 1 {
+		return fn(env.ResolvePaths(dirs[0], flagEnv, ""))
+	}
+
+	cacheStdinKey = true
+	defer func() {
+		cacheStdinKey = false
+		stdinKey = ""
+	}()
+
+	failed := 0
+	for _, dir := range dirs {
+		if err := fn(env.ResolvePaths(dir, flagEnv, "")); err != nil {
+			printActionableError(err)
+			failed++
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d %s file(s) failed", failed, len(dirs), name)
+	}
+	return nil
+}
+
+func lockFileOf(p env.Paths) string { return p.LockFile }
 
 type exitError struct {
 	code int
@@ -293,6 +333,8 @@ func renderStyledHelp(cmd *cobra.Command) {
 		fmt.Println("  " + ui.Highlight("el run -- npm start"))
 		fmt.Println("  " + ui.Subtle("# Multi-environment support"))
 		fmt.Println("  " + ui.Highlight("el push -e staging") + "  /  " + ui.Highlight("el pull -e prod"))
+		fmt.Println("  " + ui.Subtle("# Every .env / env.lock in this directory and its subdirectories"))
+		fmt.Println("  " + ui.Highlight("el push -r") + "  /  " + ui.Highlight("el pull -r"))
 		fmt.Println()
 	}
 

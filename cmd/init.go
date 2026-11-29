@@ -17,9 +17,12 @@ var initCmd = &cobra.Command{
 2. Appending .env, .env.*, *.key, and *.pub to .gitignore, while exempting .env.example and lock files (!env.lock, !env.*.lock).
 3. Appending env.lock and env.*.lock merge=binary rules to .gitattributes to prevent Git merge conflict corruption.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		paths := env.ResolvePaths(".", flagEnv, flagFile)
+		paths, err := resolvePaths()
+		if err != nil {
+			return err
+		}
 
-		_, err := os.Stat(paths.LockFile)
+		_, err = os.Stat(paths.LockFile)
 		hasVault := err == nil
 
 		createdEnv := false

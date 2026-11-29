@@ -125,8 +125,11 @@ The public key (el_pub_...) can be safely shared with teammates.`,
 
 func warnKeygenConflicts(isGlobal bool, outDir, privPath, pubFormatted string) {
 	if isGlobal {
-		if _, err := os.Stat("envlock.key"); err == nil {
-			fmt.Println(ui.Warning("Local ./envlock.key exists in this directory and takes precedence over your global key"))
+		if _, _, localPath, ok := findLocalKey(); ok {
+			if localPath == "envlock.key" {
+				localPath = "./envlock.key"
+			}
+			fmt.Println(ui.Warning("Local %s exists and takes precedence over your global key", localPath))
 		}
 	} else if outDir == "" {
 		if privGlobal, _, err := GlobalKeyPaths(); err == nil {
@@ -136,18 +139,22 @@ func warnKeygenConflicts(isGlobal bool, outDir, privPath, pubFormatted string) {
 		}
 	}
 
-	lockFile := env.ResolvePaths(".", flagEnv, flagFile).LockFile
+	paths, err := resolvePaths()
+	if err != nil {
+		return
+	}
+	lockFile := paths.LockFile
 	envelope, err := vault.ReadVault(lockFile)
 	if err != nil || slices.Contains(envelope.PubKeys(), pubFormatted) {
 		return
 	}
 
 	altKeys := findAuthorizedCandidates(envelope.PubKeys(), pubFormatted, privPath)
-	targetFlags := envTargetFlagSuffix()
+	targetFlags := targetFlagForLock(lockFile)
 	if len(altKeys) > 0 && altKeys[0].path != "" {
 		fmt.Println(ui.Warning("Existing %s is not encrypted for this new key.\n  Authorize it using %s:\n    %s",
 			lockFile, altKeys[0].source,
-			ui.Highlight(fmt.Sprintf("el recipient add%s %s --key-file %q", targetFlags, pubFormatted, altKeys[0].path))))
+			ui.Highlight(fmt.Sprintf(`el recipient add%s %s --key-file "%s"`, targetFlags, pubFormatted, altKeys[0].path))))
 	} else {
 		fmt.Println(ui.Warning("Existing %s is not encrypted for this key yet.\n  Ask an authorized teammate to run:\n    %s",
 			lockFile, ui.Highlight(fmt.Sprintf("el recipient add%s %s", targetFlags, pubFormatted))))

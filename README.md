@@ -71,7 +71,7 @@ Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub` (or 
 
 > **Tip:** Use `envlock keygen --global` (or `-g`) to store your keypair centrally in your user config directory (`~/.config/envlock/keys/` or `%APPDATA%\envlock\keys\`) across all projects.
 >
-> **Key Precedence:** EnvLock picks the first key found from `--key-file`, `ENVLOCK_KEY`, `ENVLOCK_KEY_PATH`, `./envlock.key`, then global `default.key`. `push` and `pull` print which key source was used; use `--key-file <path>` (or `ENVLOCK_KEY_PATH`) to switch keys or authorize a new local key using an existing global key.
+> **Key Precedence:** EnvLock picks the first key found from `--key-file` (path or `-` for stdin), `ENVLOCK_KEY`, `ENVLOCK_KEY_PATH`, `./envlock.key` (walking up to the Git root), then global `default.key`. `push` and `pull` print which key source was used; use `--key-file <path>` or `ENVLOCK_KEY_PATH` to switch keys or authorize a new local key using an existing global key.
 
 ### 3. Encrypt local `.env` into `env.lock`
 
@@ -114,7 +114,7 @@ el recipient add el_pub_...      # authorize a teammate
 el recipient rm el_pub_...       # revoke a teammate
 ```
 
-In a terminal, `ls` marks your own key with `(you)` and shows the active (and any shadowed) key source. When piped, it prints one bare key per line for scripts.
+In a terminal, `ls` marks your own key with `(you)` and shows the active (and any shadowed) key source. When piped, it prints one bare key per line for scripts (deduplicated when using `-r`).
 
 `add` and `rm` decrypt `env.lock` with your key and re-encrypt it under a fresh key for the new recipient list, then you commit the result. A removed key can't decrypt the new `env.lock`, but it can still decrypt older versions in Git history and has already seen the secrets, so rotate them after revoking access.
 
@@ -161,19 +161,42 @@ el push -e prod
 el pull -e prod
 ```
 
+## 🗂️ Monorepos & Subdirectories
+
+Vault commands (`push`, `pull`, `run`, `recipient`) act on the current directory by default. Run `el init` once at the repo root—its `.gitignore` and `.gitattributes` rules cover all subdirectories automatically.
+
+To cover the whole tree from the repo root, add `-r` / `--recursive` to `push`, `pull`, or `recipient ls|add|rm`:
+
+```bash
+el push -r                       # every .env below here -> its own env.lock next to it
+el pull -r                       # every env.lock below here -> its own .env next to it
+el pull -r -e prod               # every env.prod.lock -> .env.prod
+el recipient add -r el_pub_...   # authorize a teammate across every vault (skips vaults they already have)
+```
+
+To target a single subdirectory from the repo root without `cd`, pass `-f` / `--file` with either `.env` or `env.lock` (`-f` cannot be combined with `-e` or `-r`):
+
+```bash
+el recipient add el_pub_... -f apps/api/.env       # authorize in apps/api/env.lock only
+el pull -f apps/api/.env.prod                      # decrypt apps/api/env.prod.lock -> apps/api/.env.prod
+el run -f apps/api/.env -- npm start               # inject only apps/api/env.lock into memory
+```
+
+Hidden directories (`.git`, `.venv`, ...), `node_modules`, `vendor`, and `__pycache__` are skipped by `-r`. Under `recipient add -r` / `rm -r`, vaults where the key is already present (`add`) or absent (`rm`) are skipped; any real failure in one directory is reported while the rest still run, and the command exits non-zero if any failed.
+
 ## 📖 Command Reference
 
 | Command             | Alias                 | Description                                                                                                               |
 | :------------------ | :-------------------- | :------------------------------------------------------------------------------------------------------------------------ |
 | `envlock init`      | `el init`             | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)                                          |
 | `envlock keygen`    | `el keygen`           | Generates a Curve25519 X25519 keypair (`-l` / `--local`, `-g` / `--global`, `-o` / `--out`, `--stdout`, `-y` / `--force`) |
-| `envlock push`      | `el push`, `enc`      | Encrypts raw `.env` bytes into `env.lock` for all authorized recipients                                                   |
-| `envlock pull`      | `el pull`, `dec`      | Decrypts `env.lock` with uncommitted changes warning/prompt (`-y` / `--force`)                                            |
+| `envlock push`      | `el push`, `enc`      | Encrypts raw `.env` bytes into `env.lock` for all authorized recipients (`-r`, `-y` / `--force`)                          |
+| `envlock pull`      | `el pull`, `dec`      | Decrypts `env.lock` with uncommitted changes warning/prompt (`-y` / `--force`, `-r`)                                      |
 | `envlock run`       | `el run`              | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                                             |
-| `envlock recipient` | `el recipient`, `rec` | Lists (`ls`), adds (`add <pubkey>`), or removes (`rm <pubkey>`) authorized public keys                                    |
+| `envlock recipient` | `el recipient`, `rec` | Lists (`ls`), adds (`add <pubkey>`), or removes (`rm <pubkey>`) authorized public keys (`-r`, `-y` / `--force`)           |
 | `envlock version`   | `el version`          | Prints semantic version, commit hash, and target architecture                                                             |
 
-Shell completion (including `-e` environment names) is available via `envlock completion bash|zsh|fish|powershell`. Set `NO_COLOR=1` for plain, uncolored output.
+Global flags on vault commands: `-e` / `--env <name>`, `-f` / `--file <path>`, and `--key-file <path>` (or `-` for stdin). Shell completion (including `-e` environment names) is available via `envlock completion bash|zsh|fish|powershell`. Set `NO_COLOR=1` for plain, uncolored output.
 
 ## 🔒 Security & Verification
 

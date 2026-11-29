@@ -28,33 +28,35 @@ var pullCmd = &cobra.Command{
 Includes overwrite protection: if local .env has uncommitted changes, you will be prompted
 before overwriting unless --force / -y is supplied.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		paths := env.ResolvePaths(".", flagEnv, flagFile)
+		return forEachTarget(lockFileOf, pull)
+	},
+}
 
-		decrypted, rk, err := decryptVaultWithKey(paths.LockFile)
-		if err != nil {
-			return err
-		}
-		defer crypto.WipeBytes(decrypted)
+func pull(paths env.Paths) error {
+	decrypted, rk, err := decryptVaultWithKey(paths.LockFile)
+	if err != nil {
+		return err
+	}
+	defer crypto.WipeBytes(decrypted)
 
-		if existing, err := env.ReadEnvFile(paths.EnvFile); err == nil {
-			defer crypto.WipeBytes(existing)
-			if !bytes.Equal(existing, decrypted) && !flagPullForce {
-				fmt.Println(ui.Warning("Local %s has changes differing from %s", paths.EnvFile, paths.LockFile))
-				printEnvDiffSummary(existing, decrypted)
-				if !confirm("Overwrite local .env?") {
-					return errors.New("pull aborted: local changes preserved")
-				}
+	if existing, err := env.ReadEnvFile(paths.EnvFile); err == nil {
+		defer crypto.WipeBytes(existing)
+		if !bytes.Equal(existing, decrypted) && !flagPullForce {
+			fmt.Println(ui.Warning("Local %s has changes differing from %s", paths.EnvFile, paths.LockFile))
+			printEnvDiffSummary(existing, decrypted)
+			if !confirm("Overwrite local .env?") {
+				return errors.New("pull aborted: local changes preserved")
 			}
 		}
+	}
 
-		if err := env.WriteEnvFile(paths.EnvFile, decrypted); err != nil {
-			return fmt.Errorf("failed to write %s: %w", paths.EnvFile, err)
-		}
+	if err := env.WriteEnvFile(paths.EnvFile, decrypted); err != nil {
+		return fmt.Errorf("failed to write %s: %w", paths.EnvFile, err)
+	}
 
-		fmt.Println(ui.Success("Decrypted %s -> %s (byte-for-byte fidelity preserved)", paths.LockFile, paths.EnvFile))
-		fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
-		return nil
-	},
+	fmt.Println(ui.Success("Decrypted %s -> %s (byte-for-byte fidelity preserved)", paths.LockFile, paths.EnvFile))
+	fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
+	return nil
 }
 
 func printEnvDiffSummary(local, remote []byte) {
@@ -172,5 +174,6 @@ func openVault(envelope *vault.VaultEnvelope, lockFile string, rk *resolvedKey) 
 
 func init() {
 	pullCmd.Flags().BoolVarP(&flagPullForce, "force", "y", false, "Force overwrite local .env without confirmation prompt")
+	pullCmd.Flags().BoolVarP(&flagRecursive, "recursive", "r", false, "Decrypt every env.lock in this directory and its subdirectories")
 	rootCmd.AddCommand(pullCmd)
 }

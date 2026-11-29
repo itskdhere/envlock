@@ -24,57 +24,59 @@ Preserves 100% of formatting, comments, blank lines, and custom quotes.
 Re-encrypts for the recipients of the existing env.lock, which your key must be able to
 decrypt, or encrypts for your own key on the initial push.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		paths := env.ResolvePaths(".", flagEnv, flagFile)
+		return forEachTarget(func(p env.Paths) string { return p.EnvFile }, push)
+	},
+}
 
-		rawEnv, err := env.ReadEnvFile(paths.EnvFile)
+func push(paths env.Paths) error {
+	rawEnv, err := env.ReadEnvFile(paths.EnvFile)
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", paths.EnvFile, err)
+	}
+	defer crypto.WipeBytes(rawEnv)
+
+	rk, err := loadResolvedKey()
+	if err != nil {
+		return err
+	}
+
+	var recipientPubKeys []string
+	existingVault, err := vault.ReadVault(paths.LockFile)
+	switch {
+	case err == nil:
+		// Decrypting rejects a hand-edited recipient list, not a whole vault forged for extra keys.
+		decrypted, err := openVault(existingVault, paths.LockFile, rk)
 		if err != nil {
-			return fmt.Errorf("failed to read %s: %w", paths.EnvFile, err)
-		}
-		defer crypto.WipeBytes(rawEnv)
-
-		rk, err := loadResolvedKey()
-		if err != nil {
-			return err
-		}
-
-		var recipientPubKeys []string
-		existingVault, err := vault.ReadVault(paths.LockFile)
-		switch {
-		case err == nil:
-			// Decrypting rejects a hand-edited recipient list, not a whole vault forged for extra keys.
-			decrypted, err := openVault(existingVault, paths.LockFile, rk)
-			if err != nil {
-				return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
-			}
-			crypto.WipeBytes(decrypted)
-
-			recipientPubKeys, err = uniqueRecipients(existingVault)
-			if err != nil {
-				return err
-			}
-			if err := confirmNewRecipients(paths.LockFile, recipientPubKeys, flagPushForce); err != nil {
-				return err
-			}
-		case errors.Is(err, fs.ErrNotExist):
-			recipientPubKeys = []string{rk.pubStr}
-		default:
 			return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 		}
+		crypto.WipeBytes(decrypted)
 
-		if err := sealVault(paths.LockFile, rawEnv, recipientPubKeys); err != nil {
+		recipientPubKeys, err = uniqueRecipients(existingVault)
+		if err != nil {
 			return err
 		}
-
-		parsedVars, _ := env.Parse(rawEnv)
-		if len(parsedVars) > 0 {
-			fmt.Println(ui.Success("Encrypted %d variable(s) from %s -> %s (%d recipient(s))", len(parsedVars), paths.EnvFile, paths.LockFile, len(recipientPubKeys)))
-		} else {
-			fmt.Println(ui.Success("Encrypted %s -> %s (%d recipient(s))", paths.EnvFile, paths.LockFile, len(recipientPubKeys)))
+		if err := confirmNewRecipients(paths.LockFile, recipientPubKeys, flagPushForce); err != nil {
+			return err
 		}
-		fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
-		fmt.Println(ui.Subtle("  Commit to Git: git add " + paths.LockFile))
-		return nil
-	},
+	case errors.Is(err, fs.ErrNotExist):
+		recipientPubKeys = []string{rk.pubStr}
+	default:
+		return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
+	}
+
+	if err := sealVault(paths.LockFile, rawEnv, recipientPubKeys); err != nil {
+		return err
+	}
+
+	parsedVars, _ := env.Parse(rawEnv)
+	if len(parsedVars) > 0 {
+		fmt.Println(ui.Success("Encrypted %d variable(s) from %s -> %s (%d recipient(s))", len(parsedVars), paths.EnvFile, paths.LockFile, len(recipientPubKeys)))
+	} else {
+		fmt.Println(ui.Success("Encrypted %s -> %s (%d recipient(s))", paths.EnvFile, paths.LockFile, len(recipientPubKeys)))
+	}
+	fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
+	fmt.Println(ui.Subtle("  Commit to Git: git add " + paths.LockFile))
+	return nil
 }
 
 func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
@@ -126,5 +128,6 @@ func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
 
 func init() {
 	pushCmd.Flags().BoolVarP(&flagPushForce, "force", "y", false, "Encrypt for recipients you haven't encrypted for before without asking")
+	pushCmd.Flags().BoolVarP(&flagRecursive, "recursive", "r", false, "Encrypt every .env in this directory and its subdirectories")
 	rootCmd.AddCommand(pushCmd)
 }
