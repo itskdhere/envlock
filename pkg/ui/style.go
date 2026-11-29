@@ -28,24 +28,6 @@ var (
 	ErrorIcon   = lipgloss.NewStyle().Bold(true).Foreground(ErrorColor).SetString("✖")
 	InfoIcon    = lipgloss.NewStyle().Bold(true).Foreground(PrimaryColor).SetString("ℹ")
 
-	SuccessBadge = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(SuccessColor).
-			Padding(0, 1)
-
-	WarningBadge = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#000000")).
-			Background(WarningColor).
-			Padding(0, 1)
-
-	ErrorBadge = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(ErrorColor).
-			Padding(0, 1)
-
 	BannerStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(PrimaryColor).
