@@ -33,7 +33,6 @@ func TestReadWriteEnvFile(t *testing.T) {
 func TestEnsureGitignore(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// Initial run
 	added, err := EnsureGitignore(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureGitignore failed: %v", err)
@@ -42,7 +41,6 @@ func TestEnsureGitignore(t *testing.T) {
 		t.Fatalf("expected 7 entries added, got %d", len(added))
 	}
 
-	// Second run should be no-op
 	added2, err := EnsureGitignore(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureGitignore second run failed: %v", err)
@@ -51,7 +49,6 @@ func TestEnsureGitignore(t *testing.T) {
 		t.Fatalf("expected 0 entries added on second run, got %d", len(added2))
 	}
 
-	// Verify content
 	content, _ := os.ReadFile(filepath.Join(tempDir, ".gitignore"))
 	str := string(content)
 	for _, expected := range []string{".env", ".env.*", "*.key", "*.pub", "!.env.example", "!env.lock", "!env.*.lock"} {
@@ -92,7 +89,6 @@ func TestGitignoreRules(t *testing.T) {
 func TestEnsureGitattributes(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// Initial run
 	added, err := EnsureGitattributes(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureGitattributes failed: %v", err)
@@ -101,7 +97,6 @@ func TestEnsureGitattributes(t *testing.T) {
 		t.Fatalf("expected 2 entries added, got %d", len(added))
 	}
 
-	// Second run should be no-op
 	added2, err := EnsureGitattributes(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureGitattributes second run failed: %v", err)
@@ -110,7 +105,6 @@ func TestEnsureGitattributes(t *testing.T) {
 		t.Fatalf("expected 0 entries added on second run, got %d", len(added2))
 	}
 
-	// Verify content
 	content, _ := os.ReadFile(filepath.Join(tempDir, ".gitattributes"))
 	str := string(content)
 	if !strings.Contains(str, "env.lock merge=binary") || !strings.Contains(str, "env.*.lock merge=binary") {
@@ -121,28 +115,34 @@ func TestEnsureGitattributes(t *testing.T) {
 func TestResolvePaths(t *testing.T) {
 	base := filepath.Clean("/my/project")
 
-	// Default
 	p1 := ResolvePaths(base, "", "")
 	if p1.EnvFile != filepath.Join(base, ".env") || p1.LockFile != filepath.Join(base, "env.lock") {
 		t.Errorf("default paths mismatch: %+v", p1)
 	}
 
-	// Named env
 	p2 := ResolvePaths(base, "production", "")
 	if p2.EnvFile != filepath.Join(base, ".env.production") || p2.LockFile != filepath.Join(base, "env.production.lock") {
 		t.Errorf("named env mismatch: %+v", p2)
 	}
 
-	// Explicit file
 	p3 := ResolvePaths(base, "", "custom.env")
 	if p3.EnvFile != filepath.Join(base, "custom.env") || p3.LockFile != filepath.Join(base, "custom.env.lock") {
 		t.Errorf("explicit file mismatch: %+v", p3)
 	}
 
-	// Explicit .env file
 	p4 := ResolvePaths(base, "", ".env")
 	if p4.EnvFile != filepath.Join(base, ".env") || p4.LockFile != filepath.Join(base, "env.lock") {
 		t.Errorf("explicit .env mismatch: %+v", p4)
+	}
+
+	p5 := ResolvePaths(base, "", filepath.Join("apps", "api", "env.lock"))
+	if p5.EnvFile != filepath.Join(base, "apps", "api", ".env") || p5.LockFile != filepath.Join(base, "apps", "api", "env.lock") {
+		t.Errorf("explicit env.lock mismatch: %+v", p5)
+	}
+
+	p6 := ResolvePaths(base, "", filepath.Join("apps", "api", "env.prod.lock"))
+	if p6.EnvFile != filepath.Join(base, "apps", "api", ".env.prod") || p6.LockFile != filepath.Join(base, "apps", "api", "env.prod.lock") {
+		t.Errorf("explicit env.prod.lock mismatch: %+v", p6)
 	}
 }
 
@@ -227,12 +227,45 @@ func TestCreateDefaultEnv(t *testing.T) {
 		t.Errorf("expected created to be true")
 	}
 
-	// Second call should not overwrite
 	created2, err := CreateDefaultEnv(envPath)
 	if err != nil {
 		t.Fatalf("CreateDefaultEnv second run failed: %v", err)
 	}
 	if created2 {
 		t.Errorf("expected created2 to be false")
+	}
+}
+
+func TestFindDirs(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{".", filepath.Join("apps", "api"), filepath.Join("apps", "web"), ".venv", "node_modules", "vendor", "__pycache__", "empty"} {
+		full := filepath.Join(root, d)
+		if err := os.MkdirAll(full, 0755); err != nil {
+			t.Fatalf("mkdir %s failed: %v", full, err)
+		}
+		if d != "empty" {
+			if err := os.WriteFile(filepath.Join(full, ".env"), []byte("A=1\n"), 0600); err != nil {
+				t.Fatalf("write .env in %s failed: %v", full, err)
+			}
+		}
+	}
+
+	got := FindDirs(root, ".env")
+	want := []string{
+		root,
+		filepath.Join(root, "apps", "api"),
+		filepath.Join(root, "apps", "web"),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("FindDirs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("FindDirs[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+
+	if none := FindDirs(root, "env.lock"); len(none) != 0 {
+		t.Fatalf("expected no dirs for missing env.lock, got %v", none)
 	}
 }

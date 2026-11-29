@@ -2,6 +2,7 @@ package env
 
 import (
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 )
@@ -12,11 +13,7 @@ type Paths struct {
 	LockFile string
 }
 
-// ResolvePaths determines the exact file paths based on flags.
-// Priority:
-// 1. Explicit fileFlag (--file / -f): EnvFile is fileFlag, LockFile maps .env to env.lock (or .env.<name> to env.<name>.lock)
-// 2. Named environment (--env / -e): e.g. "prod" -> .env.prod and env.prod.lock
-// 3. Default: .env and env.lock in baseDir.
+// ResolvePaths resolves the plaintext and lock file paths from --file, --env, or defaults.
 func ResolvePaths(baseDir string, envName string, fileFlag string) Paths {
 	if fileFlag != "" {
 		cleanFile := filepath.Clean(fileFlag)
@@ -24,20 +21,32 @@ func ResolvePaths(baseDir string, envName string, fileFlag string) Paths {
 			cleanFile = filepath.Join(baseDir, cleanFile)
 		}
 
-		var lockFile string
 		base := filepath.Base(cleanFile)
 		dir := filepath.Dir(cleanFile)
-		if base == ".env" {
+
+		var envFile, lockFile string
+		switch {
+		case base == ".env":
+			envFile = cleanFile
 			lockFile = filepath.Join(dir, "env.lock")
-		} else if strings.HasPrefix(base, ".env.") {
+		case strings.HasPrefix(base, ".env."):
 			envSuffix := strings.TrimPrefix(base, ".env.")
+			envFile = cleanFile
 			lockFile = filepath.Join(dir, fmt.Sprintf("env.%s.lock", envSuffix))
-		} else {
+		case base == "env.lock":
+			envFile = filepath.Join(dir, ".env")
+			lockFile = cleanFile
+		case strings.HasPrefix(base, "env.") && strings.HasSuffix(base, ".lock") && len(base) > len("env..lock"):
+			envSuffix := strings.TrimSuffix(strings.TrimPrefix(base, "env."), ".lock")
+			envFile = filepath.Join(dir, fmt.Sprintf(".env.%s", envSuffix))
+			lockFile = cleanFile
+		default:
+			envFile = cleanFile
 			lockFile = cleanFile + ".lock"
 		}
 
 		return Paths{
-			EnvFile:  cleanFile,
+			EnvFile:  envFile,
 			LockFile: lockFile,
 		}
 	}
@@ -56,4 +65,32 @@ func ResolvePaths(baseDir string, envName string, fileFlag string) Paths {
 		EnvFile:  filepath.Join(baseDir, ".env"),
 		LockFile: filepath.Join(baseDir, "env.lock"),
 	}
+}
+
+// FindDirs walks root and returns directories containing name, skipping hidden folders, node_modules, vendor, and __pycache__.
+func FindDirs(root, name string) []string {
+	var dirs []string
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if d == nil || d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			if path != root && isSkippedDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Name() == name {
+			dirs = append(dirs, filepath.Dir(path))
+		}
+		return nil
+	})
+	return dirs
+}
+
+func isSkippedDir(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" || name == "__pycache__"
 }
