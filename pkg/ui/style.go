@@ -98,6 +98,31 @@ func Highlight(text string) string {
 	return HighlightStyle.Render(text)
 }
 
+func Good(text string) string {
+	if IsColorDisabled() {
+		return text
+	}
+	return lipgloss.NewStyle().Foreground(SuccessColor).Bold(true).Render(text)
+}
+
+func Command(cmd string) string {
+	if IsColorDisabled() {
+		return cmd
+	}
+	words := strings.Fields(cmd)
+	for i, w := range words {
+		switch {
+		case w == "|" || strings.HasPrefix(w, "-"):
+			words[i] = SubtleStyle.Render(w)
+		case strings.HasPrefix(w, "https://"):
+			words[i] = lipgloss.NewStyle().Foreground(HighlightColor).Underline(true).Render(w)
+		default:
+			words[i] = HighlightStyle.Render(w)
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 func Primary(text string) string {
 	if IsColorDisabled() {
 		return text

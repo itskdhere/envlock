@@ -51,8 +51,10 @@ func printUpdateNotice() {
 		if runtime.GOOS == "windows" {
 			update = "irm https://envlock.itskdhere.com | iex"
 		}
-		fmt.Fprintln(os.Stderr, ui.Warning("EnvLock v%s is available (you have v%s)\n  Update with: %s",
-			strings.TrimPrefix(latest, "v"), strings.TrimPrefix(Version, "v"), ui.Highlight(update)))
+		fmt.Fprintf(os.Stderr, "\n%s\n  %s %s\n",
+			ui.Warning("EnvLock %s is available (you have %s)",
+				ui.Good("v"+strings.TrimPrefix(latest, "v")), ui.Subtle("v"+strings.TrimPrefix(Version, "v"))),
+			ui.Subtle("Update with:"), ui.Command(update))
 	})
 }
 
