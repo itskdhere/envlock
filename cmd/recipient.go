@@ -147,7 +147,7 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 				return fmt.Errorf("%s is already a recipient", key)
 			}
 			if err == nil {
-				fmt.Println(ui.Subtle("  Commit to Git: git add " + paths.LockFile))
+				fmt.Println(commitHint(paths.LockFile))
 			}
 			return err
 		})
@@ -194,7 +194,7 @@ had the plaintext, so rotate the secrets it could read.`,
 				return err
 			}
 			fmt.Println(ui.Warning("%s can still decrypt older %s versions in Git history. Rotate the secrets it could read", key, lockFile))
-			fmt.Println(ui.Subtle("  Commit to Git: git add " + lockFile))
+			fmt.Println(commitHint(lockFile))
 			return nil
 		})
 	},

@@ -101,7 +101,7 @@ func printActionableError(err error) {
 
 	case strings.Contains(errStr, "no private key found"):
 		msg := "Could not locate a private identity key.\n" +
-			ui.Subtle("Searched:\n  --key-file, ENVLOCK_KEY, ENVLOCK_KEY_PATH,\n  ./envlock.key, user config directory")
+			ui.Subtle("Searched:\n  --key-file, ENVLOCK_KEY, ENVLOCK_KEY_PATH,\n  envlock.key (here, then up to the Git root),\n  user config directory")
 		hint := fmt.Sprintf("• Generate a new key:  %s\n• Specify a key file:  %s",
 			ui.Highlight("el keygen"), ui.Highlight("--key-file <path>"))
 		fmt.Fprintln(os.Stderr, ui.ErrorCard("No Private Key Found", msg, hint))
@@ -165,6 +165,10 @@ func forEachTarget(input func(env.Paths) string, fn func(env.Paths) error) error
 }
 
 func lockFileOf(p env.Paths) string { return p.LockFile }
+
+func commitHint(lockFile string) string {
+	return ui.Subtle("  Commit to Git: git add " + filepath.ToSlash(lockFile))
+}
 
 type exitError struct {
 	code int

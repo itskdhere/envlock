@@ -75,7 +75,7 @@ func push(paths env.Paths) error {
 		fmt.Println(ui.Success("Encrypted %s -> %s (%d recipient(s))", paths.EnvFile, paths.LockFile, len(recipientPubKeys)))
 	}
 	fmt.Println(ui.Subtle("  " + formatKeySummary(rk)))
-	fmt.Println(ui.Subtle("  Commit to Git: git add " + paths.LockFile))
+	fmt.Println(commitHint(paths.LockFile))
 	return nil
 }
 
