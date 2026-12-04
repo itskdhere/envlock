@@ -22,13 +22,13 @@ Keep your `.env` files local and uncommitted while securely checking encrypted s
 ### macOS & Linux
 
 ```bash
-curl -fsSL https://envlock.itskdhere.com | bash
+curl -fsSL https://envlock.itskdhere.com/install | bash
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
-irm https://envlock.itskdhere.com | iex
+irm https://envlock.itskdhere.com/install | iex
 ```
 
 ### Go Developers
@@ -40,12 +40,46 @@ go install github.com/itskdhere/envlock@latest
 > [!TIP]
 > **Prefer direct scripts or want to inspect before running?**
 >
-> - **macOS / Linux:** [`https://envlock.itskdhere.com/install.sh`](https://envlock.itskdhere.com/install.sh) (alias: `/sh`)
-> - **Windows:** [`https://envlock.itskdhere.com/install.ps1`](https://envlock.itskdhere.com/install.ps1) (alias: `/ps1`)
+> - **macOS / Linux:** [`https://envlock.itskdhere.com/install.sh`](https://envlock.itskdhere.com/install.sh)
+> - **Windows:** [`https://envlock.itskdhere.com/install.ps1`](https://envlock.itskdhere.com/install.ps1)
 
-To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.9.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`: `curl -fsSL https://envlock.itskdhere.com | ENVLOCK_VERSION=v0.9.0 bash`.
+To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.9.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`: `curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.9.0 bash`.
 
 EnvLock checks GitHub for a new release at most every 6 hours and prints a notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
+
+### Uninstall
+
+#### macOS & Linux
+
+```bash
+curl -fsSL https://envlock.itskdhere.com/uninstall | bash
+```
+
+#### Windows (PowerShell)
+
+```powershell
+irm https://envlock.itskdhere.com/uninstall | iex
+```
+
+Or use **Settings > Apps**, or winget:
+
+```powershell
+winget uninstall envlock
+```
+
+#### Go Developers
+
+```bash
+rm "$(go env GOPATH)/bin/envlock"   # envlock.exe on Windows
+```
+
+Uninstalling never deletes your keys.
+
+> [!TIP]
+> **Prefer direct scripts or want to inspect before running?**
+>
+> - **macOS / Linux:** [`https://envlock.itskdhere.com/uninstall.sh`](https://envlock.itskdhere.com/uninstall.sh)
+> - **Windows:** [`https://envlock.itskdhere.com/uninstall.ps1`](https://envlock.itskdhere.com/uninstall.ps1)
 
 ## 🛠️ Quick Start
 
@@ -69,7 +103,7 @@ Interactively prompts you to choose between saving the keypair locally (in the c
 
 Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub` (or `default.key` and `default.pub` when global). EnvLock warns if a local key isn't gitignored, or if another key or existing `env.lock` is already present. In terminals that support OSC 52, the public key is also copied to your clipboard.
 
-> **Tip:** Use `envlock keygen --global` (or `-g`) to store your keypair centrally in your user config directory (`~/.config/envlock/keys/` or `%APPDATA%\envlock\keys\`) across all projects.
+> **Tip:** Use `envlock keygen --global` (or `-g`) to store your keypair centrally in your user config directory (`~/.config/envlock/keys/` on Linux, `~/Library/Application Support/envlock/keys/` on macOS, `%APPDATA%\envlock\keys\` on Windows) across all projects.
 >
 > **Key Precedence:** EnvLock picks the first key found from `--key-file` (path or `-` for stdin), `ENVLOCK_KEY`, `ENVLOCK_KEY_PATH`, `./envlock.key` (walking up to the Git root), then global `default.key`. `push` and `pull` print which key source was used; use `--key-file <path>` or `ENVLOCK_KEY_PATH` to switch keys or authorize a new local key using an existing global key.
 
