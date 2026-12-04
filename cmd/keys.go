@@ -41,9 +41,7 @@ func (e *unauthorizedError) Error() string {
 	return fmt.Sprintf("unauthorized: your public key (%s) is not authorized in %s", e.pubKey, e.lockFile)
 }
 
-// DefaultKeyDir returns the OS user config directory for envlock keys.
-// Windows: %APPDATA%\envlock\keys\
-// Linux/macOS: ~/.config/envlock/keys/
+// DefaultKeyDir returns envlock/keys under os.UserConfigDir.
 func DefaultKeyDir() (string, error) {
 	configDir, err := os.UserConfigDir()
 	if err != nil {
