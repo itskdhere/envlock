@@ -2,7 +2,7 @@
 set -e
 
 # EnvLock 1-line installer for Linux and macOS
-# Usage: curl -fsSL https://envlock.itskdhere.com/install.sh | bash
+# Usage: curl -fsSL https://envlock.itskdhere.com/install | bash
 # Fallback: curl -fsSL https://github.com/itskdhere/envlock/releases/latest/download/install.sh | bash
 # Options: ENVLOCK_VERSION=v1.2.3 pins a release, ENVLOCK_INSTALL_DIR=<dir> changes the install location.
 

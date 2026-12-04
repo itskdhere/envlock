@@ -47,9 +47,9 @@ func printUpdateNotice() {
 		if !newerVersion(latest, Version) {
 			return
 		}
-		update := "curl -fsSL https://envlock.itskdhere.com | bash"
+		update := "curl -fsSL https://envlock.itskdhere.com/install | bash"
 		if runtime.GOOS == "windows" {
-			update = "irm https://envlock.itskdhere.com | iex"
+			update = "irm https://envlock.itskdhere.com/install | iex"
 		}
 		fmt.Fprintf(os.Stderr, "\n%s\n  %s %s\n",
 			ui.Warning("EnvLock %s is available (you have %s)",
