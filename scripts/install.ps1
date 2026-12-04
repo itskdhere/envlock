@@ -1,5 +1,5 @@
 # EnvLock 1-line installer for Windows (PowerShell)
-# Usage: irm https://envlock.itskdhere.com/install.ps1 | iex
+# Usage: irm https://envlock.itskdhere.com/install | iex
 # Fallback: irm https://github.com/itskdhere/envlock/releases/latest/download/install.ps1 | iex
 
 $ErrorActionPreference = "Stop"
@@ -171,6 +171,36 @@ try {
         Write-Host "You can now run 'envlock' or 'el' from any terminal." -ForegroundColor Yellow
         Write-Host ""
     }
+
+    $UninstallScript = Join-Path $InstallDir "envlock-uninstall.ps1"
+    Set-Content -Path $UninstallScript -Encoding UTF8 -Value @'
+$ErrorActionPreference = "Stop"
+$Dir = $PSScriptRoot
+
+Get-Item (Join-Path $Dir "envlock.exe"), (Join-Path $Dir "el.exe"), $PSCommandPath -ErrorAction SilentlyContinue | Remove-Item -Force
+
+# A folder that still holds other files may be shared, so it stays on PATH.
+if (-not (Get-ChildItem $Dir -Force)) {
+    Remove-Item $Dir -Force
+    $UserPath = (Get-Item -Path 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    $Kept = $UserPath -split ';' | Where-Object { $_ -and [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ine $Dir.TrimEnd('\') }
+    Set-ItemProperty -Path 'HKCU:\Environment' -Name Path -Value ($Kept -join ';') -Type ExpandString
+    [Environment]::SetEnvironmentVariable('ENVLOCK_PATH_REFRESH', $null, 'User')
+}
+
+Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EnvLock' -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "EnvLock uninstalled. Keys in $env:APPDATA\envlock were kept."
+'@
+
+    $ArpKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EnvLock'
+    New-Item -Path $ArpKey -Force | Out-Null
+    Set-ItemProperty -Path $ArpKey -Name DisplayName -Value "EnvLock"
+    Set-ItemProperty -Path $ArpKey -Name DisplayVersion -Value $CleanVer
+    Set-ItemProperty -Path $ArpKey -Name Publisher -Value "itskdhere"
+    Set-ItemProperty -Path $ArpKey -Name InstallLocation -Value $InstallDir
+    Set-ItemProperty -Path $ArpKey -Name UninstallString -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$UninstallScript`""
+    Set-ItemProperty -Path $ArpKey -Name NoModify -Value 1 -Type DWord
+    Set-ItemProperty -Path $ArpKey -Name NoRepair -Value 1 -Type DWord
 
     & $EnvlockExe --version
 } finally {

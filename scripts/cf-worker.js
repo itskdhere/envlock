@@ -1,12 +1,11 @@
 /**
- * Cloudflare Worker script to dynamically serve install scripts for the EnvLock project based on the request context.
+ * Cloudflare Worker script to dynamically serve install and uninstall scripts for the EnvLock project based on the request context.
  *
  * Routes:
- * - /install.sh, /sh   -> returns install.sh
- * - /install.ps1, /ps1 -> returns install.ps1
- * - "/" and "/install":
- *     If curl / wget -> returns install.sh
- *     If PowerShell (irm / pwsh) -> returns install.ps1
+ * - /install.sh, /install.ps1, /uninstall.sh, /uninstall.ps1 -> returns that script
+ * - "/install" (and "/") or "/uninstall":
+ *     If curl / wget -> returns the .sh script
+ *     If PowerShell (irm / pwsh) -> returns the .ps1 script
  *     If Browsers -> redirects to GitHub repo
  *
  * Scripts are served from the latest release's assets, so unreleased commits on main never reach users.
@@ -28,23 +27,33 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     // 1. Direct Script Endpoints
-    if (path === "/install.sh" || path === "/sh") {
+    if (path === "/install.sh") {
       return fetchScript(
         `${SCRIPTS_BASE}/install.sh`,
         "text/x-shellscript",
       );
     }
 
-    if (path === "/install.ps1" || path === "/ps1") {
+    if (path === "/install.ps1") {
       return fetchScript(`${SCRIPTS_BASE}/install.ps1`, "text/plain");
     }
 
-    // 2. Dynamic Routes: Root ("/") and "/install" (curl / irm / browser detection)
-    if (path === "/" || path === "/install") {
+    if (path === "/uninstall.sh") {
+      return fetchScript(`${SCRIPTS_BASE}/uninstall.sh`, "text/x-shellscript");
+    }
+
+    if (path === "/uninstall.ps1") {
+      return fetchScript(`${SCRIPTS_BASE}/uninstall.ps1`, "text/plain");
+    }
+
+    // 2. Dynamic Routes: Root ("/"), "/install" and "/uninstall" (curl / irm / browser detection)
+    if (path === "/" || path === "/install" || path === "/uninstall") {
+      const script = path === "/uninstall" ? "uninstall" : "install";
+
       // Terminal clients: curl or wget
       if (userAgent.includes("curl") || userAgent.includes("wget")) {
         return fetchScript(
-          `${SCRIPTS_BASE}/install.sh`,
+          `${SCRIPTS_BASE}/${script}.sh`,
           "text/x-shellscript",
         );
       }
@@ -55,7 +64,7 @@ export default {
         userAgent.includes("pwsh") ||
         userAgent.includes("winhttp")
       ) {
-        return fetchScript(`${SCRIPTS_BASE}/install.ps1`, "text/plain");
+        return fetchScript(`${SCRIPTS_BASE}/${script}.ps1`, "text/plain");
       }
 
       // Browsers -> redirect to GitHub repo
@@ -79,7 +88,7 @@ async function fetchScript(scriptUrl, contentType) {
 
   if (!upstream.ok) {
     return new Response(
-      `Error fetching install script: HTTP ${upstream.status}`,
+      `Error fetching script: HTTP ${upstream.status}`,
       {
         status: upstream.status,
       },
