@@ -43,9 +43,9 @@ go install github.com/itskdhere/envlock@latest
 > - **macOS / Linux:** [`https://envlock.itskdhere.com/install.sh`](https://envlock.itskdhere.com/install.sh) (alias: `/sh`)
 > - **Windows:** [`https://envlock.itskdhere.com/install.ps1`](https://envlock.itskdhere.com/install.ps1) (alias: `/ps1`)
 
-To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.8.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`: `curl -fsSL https://envlock.itskdhere.com | ENVLOCK_VERSION=v0.8.0 bash`.
+To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.9.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`: `curl -fsSL https://envlock.itskdhere.com | ENVLOCK_VERSION=v0.9.0 bash`.
 
-EnvLock checks GitHub for a new release at most every 6 hours and prints a one-line notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
+EnvLock checks GitHub for a new release at most every 6 hours and prints a notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
 
 ## 🛠️ Quick Start
 
@@ -163,7 +163,7 @@ el pull -e prod
 
 ## 🗂️ Monorepos & Subdirectories
 
-Vault commands (`push`, `pull`, `run`, `recipient`) act on the current directory by default. Run `el init` once at the repo root—its `.gitignore` and `.gitattributes` rules cover all subdirectories automatically.
+Vault commands (`push`, `pull`, `run`, `recipient`) act on the current directory by default. Run `el init` once at the repo root—its `.gitignore` and `.gitattributes` rules cover all subdirectories automatically, and a local `envlock.key` at the repo root works from any subdirectory.
 
 To cover the whole tree from the repo root, add `-r` / `--recursive` to `push`, `pull`, or `recipient ls|add|rm`:
 
@@ -177,7 +177,7 @@ el recipient add -r el_pub_...   # authorize a teammate across every vault (skip
 To target a single subdirectory from the repo root without `cd`, pass `-f` / `--file` with either `.env` or `env.lock` (`-f` cannot be combined with `-e` or `-r`):
 
 ```bash
-el recipient add el_pub_... -f apps/api/.env       # authorize in apps/api/env.lock only
+el recipient add el_pub_... -f apps/api/env.lock   # authorize in apps/api/env.lock only
 el pull -f apps/api/.env.prod                      # decrypt apps/api/env.prod.lock -> apps/api/.env.prod
 el run -f apps/api/.env -- npm start               # inject only apps/api/env.lock into memory
 ```

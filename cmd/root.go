@@ -347,7 +347,7 @@ func renderStyledHelp(cmd *cobra.Command) {
 
 func init() {
 	rootCmd.PersistentFlags().StringVarP(&flagEnv, "env", "e", "", "Target environment name (e.g. 'prod' maps to .env.prod and env.prod.lock)")
-	rootCmd.PersistentFlags().StringVarP(&flagFile, "file", "f", "", "Explicit path to .env file")
+	rootCmd.PersistentFlags().StringVarP(&flagFile, "file", "f", "", "Explicit path to .env or env.lock file")
 	rootCmd.PersistentFlags().StringVar(&flagKeyFile, "key-file", "", "Explicit path to private key file (or '-' for stdin)")
 	rootCmd.Flags().BoolVarP(&flagVersion, "version", "v", false, "Print version and build information")
 
