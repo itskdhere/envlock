@@ -219,6 +219,51 @@ func TestWipeBytes(t *testing.T) {
 	}
 }
 
+func TestPusherAuthRoundTripAndTampering(t *testing.T) {
+	privAlice, pubAlice, _ := GenerateKeyPair()
+	privBob, pubBob, _ := GenerateKeyPair()
+	privEve, pubEve, _ := GenerateKeyPair()
+	transcript := []byte(`{"version":1,"cipher":"AES-256-GCM","iv":"00","ciphertext":"11"}`)
+
+	tagForBob, err := ComputePusherAuth(transcript, privAlice, pubBob)
+	if err != nil {
+		t.Fatalf("ComputePusherAuth failed: %v", err)
+	}
+	if len(tagForBob) != PusherAuthHexLength {
+		t.Fatalf("unexpected tag length: %d", len(tagForBob))
+	}
+	if err := VerifyPusherAuth(tagForBob, transcript, pubAlice, privBob); err != nil {
+		t.Fatalf("VerifyPusherAuth failed: %v", err)
+	}
+
+	tagForAlice, err := ComputePusherAuth(transcript, privAlice, pubAlice)
+	if err != nil {
+		t.Fatalf("self ComputePusherAuth failed: %v", err)
+	}
+	if err := VerifyPusherAuth(tagForAlice, transcript, pubAlice, privAlice); err != nil {
+		t.Fatalf("self VerifyPusherAuth failed: %v", err)
+	}
+
+	if err := VerifyPusherAuth(tagForBob, append(transcript, ' '), pubAlice, privBob); err == nil {
+		t.Fatal("expected error for tampered transcript")
+	}
+	if err := VerifyPusherAuth(tagForBob, transcript, pubEve, privBob); err == nil {
+		t.Fatal("expected error for wrong pusher key")
+	}
+	if err := VerifyPusherAuth(tagForBob, transcript, pubAlice, privEve); err == nil {
+		t.Fatal("expected error for wrong recipient key")
+	}
+	if err := VerifyPusherAuth(tagForBob, transcript, pubBob, privAlice); err == nil {
+		t.Fatal("expected directional separation to reject reflected verification")
+	}
+	if err := VerifyPusherAuth("deadbeef", transcript, pubAlice, privBob); err == nil {
+		t.Fatal("expected error for short tag")
+	}
+	if err := VerifyPusherAuth(string(bytes.Repeat([]byte("zz"), PusherAuthByteLength)), transcript, pubAlice, privBob); err == nil {
+		t.Fatal("expected error for non-hex tag")
+	}
+}
+
 func BenchmarkGenerateKeyPair(b *testing.B) {
 	for b.Loop() {
 		if _, _, err := GenerateKeyPair(); err != nil {

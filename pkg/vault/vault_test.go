@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -92,5 +93,50 @@ func TestVaultReadWrite(t *testing.T) {
 	}
 	if _, err := ReadVault(badPath); err == nil {
 		t.Errorf("expected error reading corrupt vault")
+	}
+}
+
+func TestVaultAuthPayloadDeterministicAndTamperSensitive(t *testing.T) {
+	base := func() *VaultEnvelope {
+		return &VaultEnvelope{
+			Version:    VaultVersion,
+			Cipher:     CipherAES256GCM,
+			IV:         "0102030405060708090a0b0c",
+			Ciphertext: "deadbeef",
+			Pusher:     "el_pub_0000",
+			Recipients: []RecipientEntry{
+				{
+					PubKey:          "el_pub_1111",
+					EphemeralPubKey: "el_pub_2222",
+					WrappedDEK:      "3333",
+					PusherAuth:      "aaaa",
+				},
+			},
+		}
+	}
+
+	e1 := base()
+	e2 := base()
+	e2.Recipients[0].PusherAuth = "bbbb"
+	if !bytes.Equal(e1.AuthPayload(), e2.AuthPayload()) {
+		t.Fatal("AuthPayload must be deterministic and exclude PusherAuth")
+	}
+
+	mutations := []func(*VaultEnvelope){
+		func(v *VaultEnvelope) { v.Version = 2 },
+		func(v *VaultEnvelope) { v.Cipher = "OTHER" },
+		func(v *VaultEnvelope) { v.IV = "ff" },
+		func(v *VaultEnvelope) { v.Ciphertext = "cafe" },
+		func(v *VaultEnvelope) { v.Pusher = "el_pub_9999" },
+		func(v *VaultEnvelope) { v.Recipients[0].PubKey = "el_pub_9999" },
+		func(v *VaultEnvelope) { v.Recipients[0].EphemeralPubKey = "el_pub_9999" },
+		func(v *VaultEnvelope) { v.Recipients[0].WrappedDEK = "9999" },
+	}
+	for i, mutate := range mutations {
+		m := base()
+		mutate(m)
+		if bytes.Equal(e1.AuthPayload(), m.AuthPayload()) {
+			t.Fatalf("mutation %d did not change AuthPayload", i)
+		}
 	}
 }
