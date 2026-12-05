@@ -15,14 +15,18 @@ LDFLAGS := -s -w \
 	-X github.com/itskdhere/envlock/cmd.Version=$(VERSION) \
 	-X github.com/itskdhere/envlock/cmd.Commit=$(COMMIT)
 
-.PHONY: all build test release clean
+.PHONY: all build test release clean icon
 
 all: build
 
+# Regenerate the committed Windows icon resources after changing winres/icon.png.
+icon:
+	go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64,arm64
+
 build: export CGO_ENABLED := 0
 build:
-	go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) main.go
-	go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(ALIAS_NAME)$(EXE) main.go
+	go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) .
+	go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(ALIAS_NAME)$(EXE) .
 
 test:
 	go test -v ./...
@@ -31,7 +35,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)
 	# Linux AMD64
 	@mkdir -p $(DIST_DIR)/tmp_linux_amd64
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) main.go
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) $(DIST_DIR)/tmp_linux_amd64/$(ALIAS_NAME)
 	cp README.md $(DIST_DIR)/tmp_linux_amd64/
 	cp $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-linux-amd64
@@ -40,7 +44,7 @@ release: clean
 
 	# Linux ARM64
 	@mkdir -p $(DIST_DIR)/tmp_linux_arm64
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) main.go
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) $(DIST_DIR)/tmp_linux_arm64/$(ALIAS_NAME)
 	cp README.md $(DIST_DIR)/tmp_linux_arm64/
 	cp $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-linux-arm64
@@ -49,7 +53,7 @@ release: clean
 
 	# macOS Apple Silicon (ARM64)
 	@mkdir -p $(DIST_DIR)/tmp_darwin_arm64
-	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) main.go
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) $(DIST_DIR)/tmp_darwin_arm64/$(ALIAS_NAME)
 	cp README.md $(DIST_DIR)/tmp_darwin_arm64/
 	cp $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-darwin-arm64
@@ -58,7 +62,7 @@ release: clean
 
 	# macOS Intel (AMD64)
 	@mkdir -p $(DIST_DIR)/tmp_darwin_amd64
-	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) main.go
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) $(DIST_DIR)/tmp_darwin_amd64/$(ALIAS_NAME)
 	cp README.md $(DIST_DIR)/tmp_darwin_amd64/
 	cp $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-darwin-amd64
@@ -67,7 +71,7 @@ release: clean
 
 	# Windows AMD64
 	@mkdir -p $(DIST_DIR)/tmp_windows_amd64
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe main.go
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe .
 	cp $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe $(DIST_DIR)/tmp_windows_amd64/$(ALIAS_NAME).exe
 	cp README.md $(DIST_DIR)/tmp_windows_amd64/
 	cp $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe $(DIST_DIR)/$(BINARY_NAME)-windows-amd64.exe
