@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -76,7 +77,7 @@ func push(paths env.Paths) error {
 		return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 	}
 
-	newDigest, err := sealVaultWithDigest(paths.LockFile, rawEnv, recipientPubKeys)
+	newDigest, err := sealVaultWithSigner(paths.LockFile, rawEnv, recipientPubKeys, rk)
 	if err != nil {
 		return err
 	}
@@ -190,11 +191,11 @@ func isVaultSynced(lockFile, digest string) bool {
 }
 
 func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
-	_, err := sealVaultWithDigest(lockFile, plaintext, pubKeys)
+	_, err := sealVaultWithSigner(lockFile, plaintext, pubKeys, nil)
 	return err
 }
 
-func sealVaultWithDigest(lockFile string, plaintext []byte, pubKeys []string) (string, error) {
+func sealVaultWithSigner(lockFile string, plaintext []byte, pubKeys []string, signer *resolvedKey) (string, error) {
 	dek, err := crypto.GenerateDEK()
 	if err != nil {
 		return "", fmt.Errorf("failed to generate DEK: %w", err)
@@ -202,6 +203,7 @@ func sealVaultWithDigest(lockFile string, plaintext []byte, pubKeys []string) (s
 	defer crypto.WipeBytes(dek)
 
 	recipientEntries := make([]vault.RecipientEntry, 0, len(pubKeys))
+	parsedPubs := make([]*ecdh.PublicKey, 0, len(pubKeys))
 	for _, pubKeyStr := range pubKeys {
 		pubKey, err := crypto.ParsePublicKey(pubKeyStr)
 		if err != nil {
@@ -218,6 +220,7 @@ func sealVaultWithDigest(lockFile string, plaintext []byte, pubKeys []string) (s
 			EphemeralPubKey: crypto.FormatPublicKey(ephPub),
 			WrappedDEK:      wrappedDEKHex,
 		})
+		parsedPubs = append(parsedPubs, pubKey)
 	}
 
 	envelope := &vault.VaultEnvelope{
@@ -232,12 +235,29 @@ func sealVaultWithDigest(lockFile string, plaintext []byte, pubKeys []string) (s
 	envelope.IV = hex.EncodeToString(iv)
 	envelope.Ciphertext = hex.EncodeToString(ciphertext)
 
+	if signer != nil {
+		envelope.Pusher = signer.pubStr
+		authPayload := envelope.AuthPayload()
+		for i, pubKey := range parsedPubs {
+			authHex, err := crypto.ComputePusherAuth(authPayload, signer.key, pubKey)
+			if err != nil {
+				return "", fmt.Errorf("failed to authenticate vault for recipient %s: %w", pubKeys[i], err)
+			}
+			envelope.Recipients[i].PusherAuth = authHex
+		}
+	}
+
 	digest, err := vault.WriteVaultWithDigest(lockFile, envelope)
 	if err != nil {
 		return "", fmt.Errorf("failed to write vault file %s: %w", lockFile, err)
 	}
 	if err := rememberRecipients(lockFile, pubKeys); err != nil {
 		fmt.Println(ui.Warning("Failed to record the recipients of %s, so keys added elsewhere won't be flagged: %v", lockFile, err))
+	}
+	if signer != nil {
+		if err := rememberSignedVault(lockFile); err != nil {
+			fmt.Println(ui.Warning("Failed to record signature baseline for %s: %v", lockFile, err))
+		}
 	}
 	return digest, nil
 }

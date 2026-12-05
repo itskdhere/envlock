@@ -33,7 +33,7 @@ before overwriting unless --force / -y is supplied.`,
 }
 
 func pull(paths env.Paths) error {
-	decrypted, rk, vaultDigest, err := decryptVaultWithKeyAndDigest(paths.LockFile)
+	decrypted, rk, vaultDigest, err := decryptVaultWithKeyAndDigest(paths.LockFile, true)
 	if err != nil {
 		return err
 	}
@@ -110,11 +110,11 @@ func decryptVault(lockFile string) ([]byte, error) {
 }
 
 func decryptVaultWithKey(lockFile string) ([]byte, *resolvedKey, error) {
-	plaintext, rk, _, err := decryptVaultWithKeyAndDigest(lockFile)
+	plaintext, rk, _, err := decryptVaultWithKeyAndDigest(lockFile, false)
 	return plaintext, rk, err
 }
 
-func decryptVaultWithKeyAndDigest(lockFile string) ([]byte, *resolvedKey, string, error) {
+func decryptVaultWithKeyAndDigest(lockFile string, askTrust bool) ([]byte, *resolvedKey, string, error) {
 	envelope, digest, err := vault.ReadVaultWithDigest(lockFile)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("failed to read vault %s: %w", lockFile, err)
@@ -128,9 +128,31 @@ func decryptVaultWithKeyAndDigest(lockFile string) ([]byte, *resolvedKey, string
 		return nil, nil, "", err
 	}
 	if keys, err := uniqueRecipients(envelope); err == nil {
-		if unknown, _ := unknownRecipients(lockFile, keys); len(unknown) > 0 {
+		unknown, unknownErr := unknownRecipients(lockFile, keys)
+		trusted := len(unknown) == 0
+		if !trusted {
 			fmt.Fprintln(os.Stderr, unknownRecipientsWarning(lockFile, unknown))
+			// The signature only proves the pusher is listed in the file itself; the pusher must also be in this machine's baseline.
+			if pusher, err := parseRecipient(envelope.Pusher); err == nil && slices.Contains(unknown, pusher) {
+				if !askTrust || !confirm(fmt.Sprintf("%s was signed by %s, a key you haven't verified. Trust it?", lockFile, shortPubKey(pusher))) {
+					return nil, nil, "", fmt.Errorf("%s was signed by a key you haven't verified (%s); check it with your team, then run 'el pull' to trust it or 'el recipient rm' to remove it", lockFile, pusher)
+				}
+				trusted = true
+			}
 		}
+		if trusted && unknownErr == nil {
+			if err := rememberRecipients(lockFile, keys); err != nil {
+				fmt.Fprintln(os.Stderr, ui.Warning("Failed to record the recipients of %s: %v", lockFile, err))
+			}
+			if envelope.Pusher != "" {
+				if err := rememberSignedVault(lockFile); err != nil {
+					fmt.Fprintln(os.Stderr, ui.Warning("Failed to record signature baseline for %s: %v", lockFile, err))
+				}
+			}
+		}
+	}
+	if envelope.Pusher == "" {
+		fmt.Fprintln(os.Stderr, ui.Warning("%s is unsigned (legacy format); run 'el push' to sign it", lockFile))
 	}
 	return plaintext, rk, digest, nil
 }
@@ -150,6 +172,10 @@ func openVault(envelope *vault.VaultEnvelope, lockFile string, rk *resolvedKey) 
 			pubKey:    rk.pubStr,
 			keySource: rk.source,
 		}
+	}
+
+	if err := verifyVaultPusher(envelope, matched, lockFile, rk); err != nil {
+		return nil, err
 	}
 
 	ephPub, err := crypto.ParsePublicKey(matched.EphemeralPubKey)
@@ -178,6 +204,46 @@ func openVault(envelope *vault.VaultEnvelope, lockFile string, rk *resolvedKey) 
 		return nil, fmt.Errorf("%s was modified or corrupted after it was written: %w", lockFile, err)
 	}
 	return decrypted, nil
+}
+
+func verifyVaultPusher(envelope *vault.VaultEnvelope, matched *vault.RecipientEntry, lockFile string, rk *resolvedKey) error {
+	hasAnyAuth := envelope.Pusher != "" || matched.PusherAuth != ""
+	if !hasAnyAuth {
+		for _, r := range envelope.Recipients {
+			if r.PusherAuth != "" {
+				hasAnyAuth = true
+				break
+			}
+		}
+	}
+	if !hasAnyAuth {
+		if isVaultSignedBaseline(lockFile) {
+			return fmt.Errorf("%s has no pusher signature (a signed vault was previously verified; possible downgrade or tampering)", lockFile)
+		}
+		return nil
+	}
+
+	if envelope.Pusher == "" {
+		return fmt.Errorf("%s has pusher_auth without a pusher public key", lockFile)
+	}
+	pusherPub, err := crypto.ParsePublicKey(envelope.Pusher)
+	if err != nil {
+		return fmt.Errorf("invalid pusher public key in %s: %w", lockFile, err)
+	}
+	pusherStr := crypto.FormatPublicKey(pusherPub)
+
+	pubKeys, err := uniqueRecipients(envelope)
+	if err != nil {
+		return fmt.Errorf("invalid recipient public key in %s: %w", lockFile, err)
+	}
+	if !slices.Contains(pubKeys, pusherStr) {
+		return fmt.Errorf("%s pusher (%s) is not an authorized recipient", lockFile, shortPubKey(pusherStr))
+	}
+
+	if err := crypto.VerifyPusherAuth(matched.PusherAuth, envelope.AuthPayload(), pusherPub, rk.key); err != nil {
+		return fmt.Errorf("%s failed pusher signature verification (may have been forged or tampered with): %w", lockFile, err)
+	}
+	return nil
 }
 
 func init() {

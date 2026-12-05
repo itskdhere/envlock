@@ -116,7 +116,7 @@ envlock push
 
 Encrypts your plaintext `.env` into a tamper-evident `env.lock` file. You can safely commit `env.lock` to Git. Later pushes re-encrypt for the same recipients and need a key that can decrypt the current `env.lock`.
 
-Editing `env.lock` by hand, including its recipient list, makes decryption fail. Anyone with write access can still replace the whole file, so treat unexpected `env.lock` changes in pull requests with care.
+Editing `env.lock` by hand, including its recipient list, makes decryption fail. Each push also signs the envelope with the pusher's key (`pusher` and per-recipient `pusher_auth`), and `pull` and `run` refuse an `env.lock` signed by a key your machine hasn't verified before. Treat unexpected `env.lock` recipient additions in pull requests with care.
 
 ### 4. Decrypt `env.lock` into local `.env`
 
@@ -152,9 +152,15 @@ In a terminal, `ls` marks your own key with `(you)` and shows the active (and an
 
 `add` and `rm` decrypt `env.lock` with your key and re-encrypt it under a fresh key for the new recipient list, then you commit the result. A removed key can't decrypt the new `env.lock`, but it can still decrypt older versions in Git history and has already seen the secrets, so rotate them after revoking access.
 
-`env.lock` isn't signed. Anyone with write access to the repo, including a removed teammate, can commit a new `env.lock` that also encrypts for their own key. `push`, `add`, and `rm` remember which keys you last encrypted each `env.lock` for and ask before encrypting for any others (`-y` / `--force` skips the question), so check unexpected keys with your team. The first run on a machine trusts whatever `env.lock` lists, so also review the `recipients` list whenever `env.lock` changes in a pull request.
+Each `push`, `add`, and `rm` signs `env.lock` with the pusher's X25519 key (`pusher` + per-recipient `pusher_auth` HMAC-SHA256) and verifies it before decrypting. `push`, `pull`, `run`, `add`, and `rm` remember which keys were verified for each `env.lock` (updating when keys are removed). Anyone with write access, including a removed teammate, can still commit a new `env.lock` that adds their own key and signs it with that key, so on a machine that has verified this `env.lock` before:
 
-Each `push`, `add`, and `rm` rewrites the whole file, so changes to `env.lock` on two branches can't be merged: Git makes you keep one side, and keeping the side without an `rm` restores the removed key. `pull` and `run` warn about the restored key on any machine that has encrypted this `env.lock` before, and `push`, `add`, and `rm` ask before encrypting for it again, but pull the latest `env.lock` before running these commands. `rm` also asks before removing your own key.
+- If the signing key is one you haven't verified, `run` refuses to decrypt, and `pull` asks before trusting it (even with `-y`). A new teammate's first push needs this one-time confirmation, so check the key with your team first.
+- If a verified teammate signed it but added unexpected keys, `pull` and `run` warn about them, and `push`, `add`, and `rm` ask before encrypting for them (`-y` / `--force` skips the question).
+- Once a signed `env.lock` has been verified, unsigned ones are rejected.
+
+The very first run on a fresh machine or CI runner still trusts whatever `recipients` `env.lock` lists, so review `recipients` changes in pull requests.
+
+Each `push`, `add`, and `rm` rewrites the whole file, so changes to `env.lock` on two branches can't be merged: Git makes you keep one side, and keeping the side without an `rm` restores the removed key. `pull` and `run` warn about the restored key on any machine that has verified this `env.lock` after the removal, and `push`, `add`, and `rm` ask before encrypting for it again; always pull the latest `env.lock` before running these commands. `rm` also asks before removing your own key.
 
 To make sure no one can merge an `env.lock` change without approval, give the lock files owners on GitHub (or the equivalent on your Git host) with a `.github/CODEOWNERS` file:
 

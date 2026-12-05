@@ -293,6 +293,26 @@ func lockStateFile(bucket, lockFile string) string {
 	return filepath.Join(dir, "envlock", bucket, hex.EncodeToString(sum[:]))
 }
 
+func rememberSignedVault(lockFile string) error {
+	file := lockStateFile("signed", lockFile)
+	if file == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte("1\n"), 0600)
+}
+
+func isVaultSignedBaseline(lockFile string) bool {
+	file := lockStateFile("signed", lockFile)
+	if file == "" {
+		return false
+	}
+	_, err := os.Stat(file)
+	return err == nil
+}
+
 func editRecipients(lockFile, allowedKey string, edit func(keys []string, self string) ([]string, error)) error {
 	envelope, preEditDigest, err := vault.ReadVaultWithDigest(lockFile)
 	if err != nil {
@@ -324,7 +344,7 @@ func editRecipients(lockFile, allowedKey string, edit func(keys []string, self s
 		return err
 	}
 	wasSynced := isVaultSynced(lockFile, preEditDigest)
-	newDigest, err := sealVaultWithDigest(lockFile, plaintext, keys)
+	newDigest, err := sealVaultWithSigner(lockFile, plaintext, keys, rk)
 	if err != nil {
 		return err
 	}

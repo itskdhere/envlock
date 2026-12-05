@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -71,6 +72,30 @@ func withStdin(t *testing.T, input string) {
 	stdin := os.Stdin
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = stdin; r.Close() })
+}
+
+// sealVaultAs isolates config dirs so simulated remote pushes don't alter local state files.
+func sealVaultAs(t *testing.T, lockFile string, plaintext []byte, pubKeys []string, signer *ecdh.PrivateKey) {
+	t.Helper()
+	tmpConfig := t.TempDir()
+	for _, k := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+		old, ok := os.LookupEnv(k)
+		_ = os.Setenv(k, tmpConfig)
+		defer func(key, val string, had bool) {
+			if had {
+				_ = os.Setenv(key, val)
+			} else {
+				_ = os.Unsetenv(key)
+			}
+		}(k, old, ok)
+	}
+	var rk *resolvedKey
+	if signer != nil {
+		rk = &resolvedKey{key: signer, pubStr: crypto.FormatPublicKey(signer.PublicKey())}
+	}
+	if _, err := sealVaultWithSigner(lockFile, plaintext, pubKeys, rk); err != nil {
+		t.Fatalf("sealVaultAs failed: %v", err)
+	}
 }
 
 func TestEndToEndFidelity(t *testing.T) {
@@ -406,7 +431,6 @@ func TestRecipientRemoveUnknownKeyDoesNotPrompt(t *testing.T) {
 		t.Fatalf("remove mate failed: %v", err)
 	}
 
-	// Simulate restored unfamiliar key in env.lock; removing it must not ask "Encrypt for them too?".
 	_ = os.WriteFile("env.lock", withMate, 0644)
 	withStdin(t, "")
 	var rmErr error
@@ -425,10 +449,7 @@ func TestRecipientRemoveUnknownKeyDoesNotPrompt(t *testing.T) {
 	}
 	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
 
-	// When removing a known key while another unfamiliar key remains, it must still prompt about the remaining unfamiliar key.
-	if err := sealVault("env.lock", []byte("FOO=bar\n"), []string{ownerPubStr, matePubStr, strangerPubStr}); err != nil {
-		t.Fatalf("sealVault failed: %v", err)
-	}
+	sealVaultAs(t, "env.lock", []byte("FOO=bar\n"), []string{ownerPubStr, matePubStr, strangerPubStr}, owner)
 	if err := rememberRecipients("env.lock", []string{ownerPubStr, matePubStr}); err != nil {
 		t.Fatalf("rememberRecipients failed: %v", err)
 	}
@@ -444,7 +465,6 @@ func TestRecipientRemoveUnknownKeyDoesNotPrompt(t *testing.T) {
 		t.Fatalf("expected warning for remaining unfamiliar key only, got:\n%s", rmOtherOut)
 	}
 
-	// Explicitly adding a new key prompts only about the existing unfamiliar key, not the key just passed.
 	withStdin(t, "n\n")
 	var addErr error
 	addOut := captureStdout(t, func() {
@@ -1148,7 +1168,6 @@ func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
 		t.Fatalf("initial push failed: %v", err)
 	}
 
-	// Normal local edit while env.lock is unchanged on disk must push without prompting.
 	if err := env.WriteEnvFile(".env", []byte("SHARED=alice_stale_val\nKEEP=1\n")); err != nil {
 		t.Fatalf("write local edit failed: %v", err)
 	}
@@ -1156,13 +1175,9 @@ func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
 		t.Fatalf("push after local edit must not prompt: %v", err)
 	}
 
-	// Teammate updates env.lock remotely (simulated by writing a fresh vault without updating Alice's sync state).
 	teammateVault := []byte("SHARED=teammate_secret_val\nTEAM_NEW=teammate_added_val\nKEEP=1\n")
-	if err := sealVault("env.lock", teammateVault, []string{alicePubStr}); err != nil {
-		t.Fatalf("sealVault failed: %v", err)
-	}
+	sealVaultAs(t, "env.lock", teammateVault, []string{alicePubStr}, alice)
 
-	// Running `el run` does not update local .env and must NOT mark env.lock as synced.
 	var runErr error
 	_ = captureStderr(t, func() {
 		runErr = runCmd.RunE(runCmd, []string{"envlock-no-such-cmd"})
@@ -1174,7 +1189,6 @@ func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
 	// Restore ENVLOCK_KEY cleared in-process by runCmd.
 	t.Setenv("ENVLOCK_KEY", alicePrivStr)
 
-	// Stale push aborted on "n" must list only variable names (never values) and preserve teammate's vault.
 	withStdin(t, "n\n")
 	var pushErr error
 	out := captureStdout(t, func() {
@@ -1200,7 +1214,6 @@ func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
 		t.Fatalf("aborted push modified env.lock: got=%q err=%v", got, err)
 	}
 
-	// Confirming with "y" overwrites env.lock and updates sync state.
 	withStdin(t, "y\n")
 	if err := pushCmd.RunE(pushCmd, nil); err != nil {
 		t.Fatalf("confirmed stale push failed: %v", err)
@@ -1209,7 +1222,6 @@ func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
 		t.Fatalf("confirmed push did not write local .env: got=%q err=%v", got, err)
 	}
 
-	// Subsequent local edit pushes cleanly without prompting.
 	if err := env.WriteEnvFile(".env", []byte("SHARED=alice_v2\nKEEP=1\n")); err != nil {
 		t.Fatalf("write alice_v2 failed: %v", err)
 	}
@@ -1218,20 +1230,14 @@ func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
 		t.Fatalf("push after synced confirm must not prompt: %v", err)
 	}
 
-	// --force / -y bypasses the stale overwrite prompt.
-	if err := sealVault("env.lock", []byte("SHARED=bob_v2\nBOB_KEY=bob_secret2\nKEEP=1\n"), []string{alicePubStr}); err != nil {
-		t.Fatalf("sealVault bob_v2 failed: %v", err)
-	}
+	sealVaultAs(t, "env.lock", []byte("SHARED=bob_v2\nBOB_KEY=bob_secret2\nKEEP=1\n"), []string{alicePubStr}, alice)
 	flagPushForce = true
 	if err := pushCmd.RunE(pushCmd, nil); err != nil {
 		t.Fatalf("push --force must bypass stale confirmation: %v", err)
 	}
 	flagPushForce = false
 
-	// pull updates local .env and sync state so subsequent edits push without prompting.
-	if err := sealVault("env.lock", []byte("SHARED=bob_v3\nKEEP=1\n"), []string{alicePubStr}); err != nil {
-		t.Fatalf("sealVault bob_v3 failed: %v", err)
-	}
+	sealVaultAs(t, "env.lock", []byte("SHARED=bob_v3\nKEEP=1\n"), []string{alicePubStr}, alice)
 	flagPullForce = true
 	if err := pullCmd.RunE(pullCmd, nil); err != nil {
 		t.Fatalf("pull --force failed: %v", err)
@@ -1264,7 +1270,6 @@ func TestPushStaleCheckEdgeCases(t *testing.T) {
 			t.Fatalf("initial push failed: %v", err)
 		}
 
-		// Synced machine runs recipient add, then edits .env and pushes -> no prompt.
 		if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err != nil {
 			t.Fatalf("recipient add bob failed: %v", err)
 		}
@@ -1274,10 +1279,7 @@ func TestPushStaleCheckEdgeCases(t *testing.T) {
 			t.Fatalf("push after synced recipient add must not prompt: %v", err)
 		}
 
-		// Teammate pushes new vault while Alice is unsynced; Alice runs recipient add before pulling.
-		if err := sealVault("env.lock", []byte("FOO=bob_val\nBAR=bar_val\n"), []string{alicePubStr, bobPubStr}); err != nil {
-			t.Fatalf("sealVault failed: %v", err)
-		}
+		sealVaultAs(t, "env.lock", []byte("FOO=bob_val\nBAR=bar_val\n"), []string{alicePubStr, bobPubStr}, alice)
 		if err := recipientAddCmd.RunE(recipientAddCmd, []string{charliePubStr}); err != nil {
 			t.Fatalf("recipient add charlie failed: %v", err)
 		}
@@ -1334,9 +1336,7 @@ func TestPushStaleCheckEdgeCases(t *testing.T) {
 		if err := pushCmd.RunE(pushCmd, nil); err != nil {
 			t.Fatalf("initial push failed: %v", err)
 		}
-		if err := sealVault("env.lock", []byte("FOO=bob_secret\n"), []string{crypto.FormatPublicKey(alicePub)}); err != nil {
-			t.Fatalf("sealVault failed: %v", err)
-		}
+		sealVaultAs(t, "env.lock", []byte("FOO=bob_secret\n"), []string{crypto.FormatPublicKey(alicePub)}, alice)
 		_ = env.WriteEnvFile(".env", []byte("BAD KEY WITHOUT EQUALS\n"))
 
 		withStdin(t, "n\n")
@@ -1370,10 +1370,7 @@ func TestPushStaleCheckEdgeCases(t *testing.T) {
 		}
 		flagEnv = ""
 
-		// Remote change in default env.lock must not disturb staging sync state.
-		if err := sealVault("env.lock", []byte("ENV=remote_default\n"), []string{alicePubStr}); err != nil {
-			t.Fatalf("sealVault default failed: %v", err)
-		}
+		sealVaultAs(t, "env.lock", []byte("ENV=remote_default\n"), []string{alicePubStr}, alice)
 		_ = env.WriteEnvFile(".env.staging", []byte("ENV=staging_updated\n"))
 		flagEnv = "staging"
 		withStdin(t, "")
@@ -1385,6 +1382,254 @@ func TestPushStaleCheckEdgeCases(t *testing.T) {
 		withStdin(t, "n\n")
 		if err := pushCmd.RunE(pushCmd, nil); err == nil || !strings.Contains(err.Error(), "push aborted") {
 			t.Fatalf("default push must still detect stale default env.lock, got: %v", err)
+		}
+	})
+}
+
+func TestPullAndRunTrackRecipientsAndRemovals(t *testing.T) {
+	t.Run("pull-only machine records baseline and tracks removals", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		bob, bobPub, _ := crypto.GenerateKeyPair()
+		revoked, revokedPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		revokedPubStr := crypto.FormatPublicKey(revokedPub)
+		_ = revoked
+
+		sealVaultAs(t, "env.lock", []byte("FOO=1\n"), []string{alicePubStr, bobPubStr, revokedPubStr}, alice)
+
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+		if err := pullCmd.RunE(pullCmd, nil); err != nil {
+			t.Fatalf("Bob's initial pull failed: %v", err)
+		}
+
+		sealVaultAs(t, "env.lock", []byte("FOO=2\n"), []string{alicePubStr, bobPubStr}, alice)
+		flagPullForce = true
+		if err := pullCmd.RunE(pullCmd, nil); err != nil {
+			t.Fatalf("Bob's pull after removal failed: %v", err)
+		}
+		flagPullForce = false
+
+		sealVaultAs(t, "env.lock", []byte("FOO=2\n"), []string{alicePubStr, bobPubStr, revokedPubStr}, alice)
+		var pullErr error
+		errOut := captureStderr(t, func() {
+			flagPullForce = true
+			pullErr = pullCmd.RunE(pullCmd, nil)
+			flagPullForce = false
+		})
+		if pullErr != nil {
+			t.Fatalf("pull with restored recipient failed unexpectedly: %v", pullErr)
+		}
+		if !strings.Contains(errOut, revokedPubStr) {
+			t.Fatalf("pull-only machine must warn about restored key %s after tracking removal, got:\n%s", revokedPubStr, errOut)
+		}
+
+		withStdin(t, "n\n")
+		if err := pushCmd.RunE(pushCmd, nil); err == nil {
+			t.Fatal("push must still flag restored key after pull warned")
+		}
+	})
+
+	t.Run("run-only machine records baseline and tracks removals", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		bob, bobPub, _ := crypto.GenerateKeyPair()
+		_, revokedPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		revokedPubStr := crypto.FormatPublicKey(revokedPub)
+
+		sealVaultAs(t, "env.lock", []byte("FOO=1\n"), []string{alicePubStr, bobPubStr, revokedPubStr}, alice)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+		var exitErr *exitError
+		if err := runCmd.RunE(runCmd, []string{"envlock-no-such-cmd"}); !errors.As(err, &exitErr) || exitErr.code != 127 {
+			t.Fatalf("expected exit 127 from run, got: %v", err)
+		}
+
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+		sealVaultAs(t, "env.lock", []byte("FOO=2\n"), []string{alicePubStr, bobPubStr}, alice)
+		if err := runCmd.RunE(runCmd, []string{"envlock-no-such-cmd"}); !errors.As(err, &exitErr) || exitErr.code != 127 {
+			t.Fatalf("expected exit 127 from second run, got: %v", err)
+		}
+
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+		sealVaultAs(t, "env.lock", []byte("FOO=2\n"), []string{alicePubStr, bobPubStr, revokedPubStr}, alice)
+		errOut := captureStderr(t, func() {
+			_ = runCmd.RunE(runCmd, []string{"envlock-no-such-cmd"})
+		})
+		if !strings.Contains(errOut, revokedPubStr) {
+			t.Fatalf("run-only machine must warn about restored key %s, got:\n%s", revokedPubStr, errOut)
+		}
+	})
+}
+
+func TestWholeFileReplacementRejectedByPusherAuth(t *testing.T) {
+	t.Run("unauthenticated replacement for existing recipients is rejected even on fresh machine", func(t *testing.T) {
+		inTempProject(t)
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		bob, bobPub, _ := crypto.GenerateKeyPair()
+		attacker, _, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		_ = alice
+
+		sealVaultAs(t, "env.lock", []byte("NODE_OPTIONS=--evil\n"), []string{alicePubStr, bobPubStr}, attacker)
+		envLock, err := vault.ReadVault("env.lock")
+		if err != nil {
+			t.Fatalf("ReadVault failed: %v", err)
+		}
+		envLock.Pusher = alicePubStr
+		if err := vault.WriteVault("env.lock", envLock); err != nil {
+			t.Fatalf("WriteVault failed: %v", err)
+		}
+
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+		if err := pullCmd.RunE(pullCmd, nil); err == nil {
+			t.Fatal("pull must reject forged vault with invalid pusher signature")
+		}
+		if _, err := os.Stat(".env"); !os.IsNotExist(err) {
+			t.Fatal("forged vault must not write .env")
+		}
+		var exitErr *exitError
+		if err := runCmd.RunE(runCmd, []string{"echo"}); !errors.As(err, &exitErr) || exitErr.code != 125 {
+			t.Fatalf("run must fail with exit 125 on invalid pusher signature, got: %v", err)
+		}
+	})
+
+	t.Run("pusher not in recipients or missing pusher field is rejected", func(t *testing.T) {
+		inTempProject(t)
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		attacker, attackerPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+
+		sealVaultAs(t, "env.lock", []byte("FOO=evil\n"), []string{alicePubStr}, attacker)
+		_ = attackerPub
+
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+		if err := pullCmd.RunE(pullCmd, nil); err == nil {
+			t.Fatal("pull must reject vault signed by key not in recipients")
+		}
+
+		sealVaultAs(t, "env.lock", []byte("FOO=ok\n"), []string{alicePubStr}, alice)
+		envLock, _ := vault.ReadVault("env.lock")
+		envLock.Pusher = ""
+		_ = vault.WriteVault("env.lock", envLock)
+		if err := pullCmd.RunE(pullCmd, nil); err == nil {
+			t.Fatal("pull must reject pusher_auth without pusher")
+		}
+	})
+
+	t.Run("replacement signed by an unverified key it adds to recipients is rejected", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		bob, bobPub, _ := crypto.GenerateKeyPair()
+		attacker, attackerPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		attackerPubStr := crypto.FormatPublicKey(attackerPub)
+		team := []string{alicePubStr, bobPubStr}
+
+		sealVaultAs(t, "env.lock", []byte("FOO=1\n"), team, alice)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+		if err := pullCmd.RunE(pullCmd, nil); err != nil {
+			t.Fatalf("baseline pull failed: %v", err)
+		}
+
+		sealVaultAs(t, "env.lock", []byte("NODE_OPTIONS=--evil\n"), append(team, attackerPubStr), attacker)
+		flagPullForce = true
+		defer func() { flagPullForce = false }()
+		withStdin(t, "n\n")
+		if err := pullCmd.RunE(pullCmd, nil); err == nil || !strings.Contains(err.Error(), "haven't verified") {
+			t.Fatalf("pull --force must refuse vault signed by unverified key, got: %v", err)
+		}
+		if got, _ := os.ReadFile(".env"); strings.Contains(string(got), "evil") {
+			t.Fatal("rejected vault must not write .env")
+		}
+		var exitErr *exitError
+		if err := runCmd.RunE(runCmd, []string{"echo"}); !errors.As(err, &exitErr) || exitErr.code != 125 {
+			t.Fatalf("run must fail with exit 125 on unverified pusher, got: %v", err)
+		}
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(bob))
+
+		// A trusted teammate adding a key only warns; the new key's later push needs explicit trust once.
+		sealVaultAs(t, "env.lock", []byte("FOO=2\n"), append(team, attackerPubStr), alice)
+		if err := pullCmd.RunE(pullCmd, nil); err != nil {
+			t.Fatalf("pull of vault signed by known teammate must succeed: %v", err)
+		}
+		sealVaultAs(t, "env.lock", []byte("FOO=3\n"), append(team, attackerPubStr), attacker)
+		withStdin(t, "y\n")
+		if err := pullCmd.RunE(pullCmd, nil); err != nil {
+			t.Fatalf("pull after confirming trust must succeed: %v", err)
+		}
+		if err := runCmd.RunE(runCmd, []string{"envlock-no-such-cmd"}); !errors.As(err, &exitErr) || exitErr.code != 127 {
+			t.Fatalf("run after trusting key must decrypt, got: %v", err)
+		}
+	})
+
+	t.Run("unsigned downgrade is rejected after verifying a signed vault", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("signed push failed: %v", err)
+		}
+
+		if err := sealVault("env.lock", []byte("FOO=downgraded\n"), []string{alicePubStr}); err != nil {
+			t.Fatalf("sealVault failed: %v", err)
+		}
+		if err := pullCmd.RunE(pullCmd, nil); err == nil || !strings.Contains(err.Error(), "no pusher signature") {
+			t.Fatalf("pull must reject unsigned downgrade after signed baseline, got: %v", err)
+		}
+		if err := pushCmd.RunE(pushCmd, nil); err == nil || !strings.Contains(err.Error(), "no pusher signature") {
+			t.Fatalf("push must reject unsigned downgrade after signed baseline, got: %v", err)
+		}
+	})
+
+	t.Run("unsigned legacy vault opens with warning before signed baseline and upgrades on push", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		if err := sealVault("env.lock", []byte("FOO=legacy\n"), []string{alicePubStr}); err != nil {
+			t.Fatalf("sealVault failed: %v", err)
+		}
+		var pullErr error
+		errOut := captureStderr(t, func() {
+			pullErr = pullCmd.RunE(pullCmd, nil)
+		})
+		if pullErr != nil {
+			t.Fatalf("legacy unsigned vault must open when no signed baseline exists: %v", pullErr)
+		}
+		if !strings.Contains(errOut, "unsigned (legacy format)") {
+			t.Fatalf("expected legacy unsigned warning on stderr, got:\n%s", errOut)
+		}
+
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("push upgrade failed: %v", err)
+		}
+		upgraded, err := vault.ReadVault("env.lock")
+		if err != nil {
+			t.Fatalf("ReadVault failed: %v", err)
+		}
+		if upgraded.Pusher != alicePubStr || upgraded.Recipients[0].PusherAuth == "" {
+			t.Fatalf("expected upgraded vault to be signed by %s, got pusher=%q auth=%q", alicePubStr, upgraded.Pusher, upgraded.Recipients[0].PusherAuth)
 		}
 	})
 }
