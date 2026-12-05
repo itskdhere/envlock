@@ -1,6 +1,8 @@
 BINARY_NAME ?= envlock
 ALIAS_NAME ?= el
-VERSION ?= $(or $(shell git describe --tags --always),0.10.0)
+# Bump in each release commit, then run `make winres`.
+RELEASE_VERSION := 0.10.0
+VERSION ?= $(or $(shell git describe --tags --always),$(RELEASE_VERSION))
 COMMIT ?= $(or $(shell git rev-parse --short HEAD),dev)
 BUILD_DIR ?= bin
 DIST_DIR ?= dist
@@ -15,13 +17,15 @@ LDFLAGS := -s -w \
 	-X github.com/itskdhere/envlock/cmd.Version=$(VERSION) \
 	-X github.com/itskdhere/envlock/cmd.Commit=$(COMMIT)
 
-.PHONY: all build test release clean icon
+WINRES := go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64,arm64
+
+.PHONY: all build test release clean winres
 
 all: build
 
-# Regenerate the committed Windows icon resources after changing winres/icon.png.
-icon:
-	go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64,arm64
+# Regenerate the committed Windows resources after changing winres/ or RELEASE_VERSION.
+winres:
+	$(WINRES) --file-version=$(RELEASE_VERSION) --product-version=$(RELEASE_VERSION)
 
 build: export CGO_ENABLED := 0
 build:
@@ -69,6 +73,9 @@ release: clean
 	tar -czf $(DIST_DIR)/$(BINARY_NAME)_$(VERSION)_darwin_amd64.tar.gz -C $(DIST_DIR)/tmp_darwin_amd64 .
 	rm -rf $(DIST_DIR)/tmp_darwin_amd64
 
+	# Stamp the release version into the Windows resources; the committed ones are restored after the Windows builds.
+	$(WINRES) --file-version=$(VERSION) --product-version=$(VERSION)
+
 	# Windows AMD64
 	@mkdir -p $(DIST_DIR)/tmp_windows_amd64
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe .
@@ -86,6 +93,7 @@ release: clean
 	cp $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe $(DIST_DIR)/$(BINARY_NAME)-windows-arm64.exe
 	(cd $(DIST_DIR)/tmp_windows_arm64 && zip -r ../$(BINARY_NAME)_$(VERSION)_windows_arm64.zip .)
 	rm -rf $(DIST_DIR)/tmp_windows_arm64
+	$(MAKE) winres
 
 	# Install and uninstall scripts, served by the Cloudflare worker from the latest release
 	cp scripts/install.sh scripts/install.ps1 scripts/uninstall.sh scripts/uninstall.ps1 $(DIST_DIR)/

@@ -43,3 +43,7 @@ jobs:
 
       - name: Verify build
         run: go build -v ./...
+
+      - name: Check Windows resources are up to date
+        if: runner.os == 'Linux'
+        run: make winres && git diff --exit-code -- '*.syso'
