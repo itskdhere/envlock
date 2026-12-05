@@ -71,7 +71,7 @@ if ($env:ENVLOCK_VERSION) {
     }
 
     if (-not $Tag) {
-        Write-Error 'Error: Could not determine the latest release. Set $env:ENVLOCK_VERSION (e.g. v0.10.0) to install a specific one.'
+        Write-Error 'Error: Could not determine the latest release. Set $env:ENVLOCK_VERSION (e.g. v0.11.0) to install a specific one.'
         return
     }
 }

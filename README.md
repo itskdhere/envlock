@@ -52,10 +52,10 @@ This installs only `envlock`. The `el` alias comes with the install scripts and 
 
 The scripts are also available directly: [`install.sh`](https://envlock.itskdhere.com/install.sh), [`install.ps1`](https://envlock.itskdhere.com/install.ps1).
 
-To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.10.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`:
+To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.11.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`:
 
 ```bash
-curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.10.0 bash
+curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.11.0 bash
 ```
 
 **Update notices:** EnvLock checks GitHub for a new release at most every 6 hours and prints a notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.

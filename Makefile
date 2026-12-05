@@ -1,7 +1,7 @@
 BINARY_NAME ?= envlock
 ALIAS_NAME ?= el
 # Bump in each release commit, then run `make winres`.
-RELEASE_VERSION := 0.10.0
+RELEASE_VERSION := 0.11.0
 VERSION ?= $(or $(shell git describe --tags --always),$(RELEASE_VERSION))
 COMMIT ?= $(or $(shell git rev-parse --short HEAD),dev)
 BUILD_DIR ?= bin
