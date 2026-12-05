@@ -867,6 +867,24 @@ func TestNewerVersion(t *testing.T) {
 	}
 }
 
+func TestUpdateCommand(t *testing.T) {
+	cases := []struct {
+		paths, commit, goos, want string
+	}{
+		{"/opt/homebrew/bin/envlock\n/opt/homebrew/Cellar/envlock/0.11.0/bin/envlock", "abc1234", "darwin", "brew upgrade envlock"},
+		{"/home/linuxbrew/.linuxbrew/Cellar/envlock/0.11.0/bin/envlock", "abc1234", "linux", "brew upgrade envlock"},
+		{`C:\Users\a\AppData\Local\Microsoft\WinGet\Links\envlock.exe` + "\n" + `C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\itskdhere.EnvLock_Microsoft.Winget.Source_8wekyb3d8bbwe\envlock.exe`, "abc1234", "windows", "winget upgrade itskdhere.EnvLock"},
+		{"/home/a/go/bin/envlock", "dev", "linux", "go install github.com/itskdhere/envlock@latest"},
+		{`C:\Users\a\.envlock\bin\envlock.exe`, "abc1234", "windows", "irm https://envlock.itskdhere.com/install | iex"},
+		{"/usr/local/bin/envlock", "abc1234", "darwin", "curl -fsSL https://envlock.itskdhere.com/install | bash"},
+	}
+	for _, c := range cases {
+		if got := updateCommand(c.paths, c.commit, c.goos); got != c.want {
+			t.Errorf("updateCommand(%q) = %q, want %q", c.paths, got, c.want)
+		}
+	}
+}
+
 func TestCommandFlagMerging(t *testing.T) {
 	commands := [][]string{
 		{"--help"},

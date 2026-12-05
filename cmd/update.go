@@ -47,15 +47,28 @@ func printUpdateNotice() {
 		if !newerVersion(latest, Version) {
 			return
 		}
-		update := "curl -fsSL https://envlock.itskdhere.com/install | bash"
-		if runtime.GOOS == "windows" {
-			update = "irm https://envlock.itskdhere.com/install | iex"
-		}
+		exe, _ := os.Executable()
+		resolved, _ := filepath.EvalSymlinks(exe)
 		fmt.Fprintf(os.Stderr, "\n%s\n  %s %s\n",
 			ui.Warning("EnvLock %s is available (you have %s)",
 				ui.Good("v"+strings.TrimPrefix(latest, "v")), ui.Subtle("v"+strings.TrimPrefix(Version, "v"))),
-			ui.Subtle("Update with:"), ui.Command(update))
+			ui.Subtle("Update with:"), ui.Command(updateCommand(exe+"\n"+resolved, Commit, runtime.GOOS)))
 	})
+}
+
+func updateCommand(exePaths, commit, goos string) string {
+	p := strings.ToLower(strings.ReplaceAll(exePaths, `\`, "/"))
+	switch {
+	case strings.Contains(p, "/cellar/"):
+		return "brew upgrade envlock"
+	case strings.Contains(p, "/winget/"):
+		return "winget upgrade itskdhere.EnvLock"
+	case commit == "dev":
+		return "go install github.com/itskdhere/envlock@latest"
+	case goos == "windows":
+		return "irm https://envlock.itskdhere.com/install | iex"
+	}
+	return "curl -fsSL https://envlock.itskdhere.com/install | bash"
 }
 
 func cachedLatestRelease() string {
