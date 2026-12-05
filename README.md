@@ -1,10 +1,20 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/itskdhere/envlock/main/winres/icon.png" alt="EnvLock logo" width="128">
+
 # EnvLock (`el`)
 
 [![CI](https://github.com/itskdhere/envlock/actions/workflows/ci.yml/badge.svg)](https://github.com/itskdhere/envlock/actions/workflows/ci.yml)
 &nbsp;
 [![Release](https://github.com/itskdhere/envlock/actions/workflows/release.yml/badge.svg)](https://github.com/itskdhere/envlock/actions/workflows/release.yml)
 &nbsp;
+[![Downloads](https://img.shields.io/github/downloads/itskdhere/envlock/total?logo=github&label=Downloads)](https://github.com/itskdhere/envlock/releases)
+&nbsp;
 [![Version](https://img.shields.io/github/v/release/itskdhere/envlock?logo=semver&label=Version)](https://github.com/itskdhere/envlock/releases/latest)
+&nbsp;
+[![License](https://img.shields.io/github/license/itskdhere/envlock?logo=opensourceinitiative&label=License)](LICENSE)
+
+</div>
 
 Zero-cloud, tamper-evident asymmetric envelope encryption for environment secrets.  
 Keep your `.env` files local and uncommitted while securely checking encrypted snapshots (`env.lock`) directly into Git.
@@ -260,3 +270,13 @@ gh attestation verify (Get-Command envlock.exe).Source --repo itskdhere/envlock
 # Verify a downloaded release archive
 gh attestation verify envlock_*_linux_amd64.tar.gz --repo itskdhere/envlock
 ```
+
+## 🎨 Credits
+
+Logo by: [@saptarshiroy39](https://github.com/saptarshiroy39)
+
+<br>
+
+<p align="center">
+  <a href="https://youtu.be/dQw4w9WgXcQ">🔐</a>
+</p>
