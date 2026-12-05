@@ -11,10 +11,15 @@ $InstallDir = if ($env:ENVLOCK_INSTALL_DIR) { $env:ENVLOCK_INSTALL_DIR } else { 
 Write-Host "Installing EnvLock on Windows..." -ForegroundColor Cyan
 
 # 1. Determine Architecture
-$Arch = "amd64"
-if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne "AMD64") {
-    Write-Error "Unsupported architecture: $env:PROCESSOR_ARCHITECTURE. EnvLock currently supports Windows AMD64."
-    return
+# A 32-bit PowerShell reports x86 here and the real architecture in PROCESSOR_ARCHITEW6432.
+$NativeArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+switch ($NativeArch) {
+    "AMD64" { $Arch = "amd64" }
+    "ARM64" { $Arch = "arm64" }
+    default {
+        Write-Error "Unsupported architecture: $NativeArch. EnvLock supports Windows AMD64 and ARM64."
+        return
+    }
 }
 
 Write-Host "Detected platform: windows/$Arch"
@@ -59,7 +64,7 @@ if ($env:ENVLOCK_VERSION) {
 }
 
 $CleanVer = $Tag -replace '^[vV]', ''
-$FileName = "envlock_${CleanVer}_windows_amd64.zip"
+$FileName = "envlock_${CleanVer}_windows_${Arch}.zip"
 $DownloadUrl = "https://github.com/$Repo/releases/download/$Tag/$FileName"
 $ChecksumUrl = "https://github.com/$Repo/releases/download/$Tag/checksums.txt"
 

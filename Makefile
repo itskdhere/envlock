@@ -78,6 +78,15 @@ release: clean
 	(cd $(DIST_DIR)/tmp_windows_amd64 && zip -r ../$(BINARY_NAME)_$(VERSION)_windows_amd64.zip .)
 	rm -rf $(DIST_DIR)/tmp_windows_amd64
 
+	# Windows ARM64
+	@mkdir -p $(DIST_DIR)/tmp_windows_arm64
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe .
+	cp $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe $(DIST_DIR)/tmp_windows_arm64/$(ALIAS_NAME).exe
+	cp README.md $(DIST_DIR)/tmp_windows_arm64/
+	cp $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe $(DIST_DIR)/$(BINARY_NAME)-windows-arm64.exe
+	(cd $(DIST_DIR)/tmp_windows_arm64 && zip -r ../$(BINARY_NAME)_$(VERSION)_windows_arm64.zip .)
+	rm -rf $(DIST_DIR)/tmp_windows_arm64
+
 	# Install and uninstall scripts, served by the Cloudflare worker from the latest release
 	cp scripts/install.sh scripts/install.ps1 scripts/uninstall.sh scripts/uninstall.ps1 $(DIST_DIR)/
 
