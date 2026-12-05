@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,6 +64,7 @@ func printActionableError(err error) {
 	errStr := err.Error()
 
 	var unauthErr *unauthorizedError
+	var pathErr *fs.PathError
 	switch {
 	case errors.As(err, &unauthErr):
 		msg := fmt.Sprintf("Your public key is not authorized in %s.\nKey:\n  %s",
@@ -106,10 +108,17 @@ func printActionableError(err error) {
 			ui.Highlight("el keygen"), ui.Highlight("--key-file <path>"))
 		fmt.Fprintln(os.Stderr, ui.ErrorCard("No Private Key Found", msg, hint))
 
-	case strings.Contains(errStr, "open .env") && (strings.Contains(errStr, "cannot find the file") || strings.Contains(errStr, "no such file")):
-		msg := "Local environment file (.env) was not found."
+	case errors.As(err, &pathErr) && errors.Is(err, fs.ErrNotExist) && strings.HasPrefix(filepath.Base(pathErr.Path), ".env"):
+		target := ""
+		switch {
+		case flagFile != "":
+			target = fmt.Sprintf(` -f "%s"`, flagFile)
+		case flagEnv != "":
+			target = " -e " + flagEnv
+		}
+		msg := fmt.Sprintf("Local environment file (%s) was not found.", filepath.ToSlash(pathErr.Path))
 		hint := fmt.Sprintf("• Create template defaults:  %s\n• Or decrypt from vault:     %s",
-			ui.Highlight("el init"), ui.Highlight("el pull"))
+			ui.Highlight("el init"+target), ui.Highlight("el pull"+target))
 		fmt.Fprintln(os.Stderr, ui.ErrorCard("File Not Found", msg, hint))
 
 	default:
