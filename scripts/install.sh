@@ -13,6 +13,21 @@ INSTALL_DIR="${ENVLOCK_INSTALL_DIR:-/usr/local/bin}"
 
 echo "Installing EnvLock on $(uname -s)..."
 
+while IFS= read -r f; do
+  OWNER=""
+  case "$(readlink "$f" 2>/dev/null)" in
+    *Cellar/*) OWNER="Homebrew"; UPDATE="brew upgrade envlock" ;;
+  esac
+  if [ -z "$OWNER" ] && "$f" version 2>/dev/null | grep -q '(dev)'; then
+    OWNER="go install"; UPDATE="go install github.com/itskdhere/envlock@latest"
+  fi
+  if [ -n "$OWNER" ]; then
+    echo "Error: EnvLock at $f was installed with ${OWNER}. Update it with: ${UPDATE}" >&2
+    echo "To use this installer instead, remove that copy first." >&2
+    exit 1
+  fi
+done < <(type -ap envlock)
+
 # 1. Detect OS
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 case "$OS" in

@@ -10,6 +10,19 @@ $InstallDir = if ($env:ENVLOCK_INSTALL_DIR) { $env:ENVLOCK_INSTALL_DIR } else { 
 
 Write-Host "Installing EnvLock on Windows..." -ForegroundColor Cyan
 
+foreach ($Existing in @(Get-Command envlock.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+    $Owner = $null
+    if ($Existing.Source -match '\\WinGet\\') {
+        $Owner = "WinGet"; $Update = "winget upgrade itskdhere.EnvLock"
+    } elseif ((& $Existing.Source version) -match '\(dev\)') {
+        $Owner = "go install"; $Update = "go install github.com/itskdhere/envlock@latest"
+    }
+    if ($Owner) {
+        Write-Error "Error: EnvLock at $($Existing.Source) was installed with $Owner. Update it with: $Update`nTo use this installer instead, remove that copy first."
+        return
+    }
+}
+
 # 1. Determine Architecture
 # A 32-bit PowerShell reports x86 here and the real architecture in PROCESSOR_ARCHITEW6432.
 $NativeArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }

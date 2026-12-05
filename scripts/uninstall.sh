@@ -22,6 +22,13 @@ if [ -z "$INSTALL_DIR" ] || [ ! -e "${INSTALL_DIR}/envlock" ]; then
   exit 1
 fi
 
+case "$(readlink "${INSTALL_DIR}/envlock" 2>/dev/null)" in
+  *Cellar/*)
+    echo "Error: EnvLock at ${INSTALL_DIR}/envlock was installed with Homebrew. Remove it with: brew uninstall envlock" >&2
+    exit 1
+    ;;
+esac
+
 USE_SUDO=""
 if [ ! -w "$INSTALL_DIR" ]; then
   if ! command -v sudo >/dev/null 2>&1; then
