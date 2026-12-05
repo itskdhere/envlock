@@ -1,6 +1,8 @@
 package vault
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,13 +17,29 @@ var (
 	ErrNoRecipients       = errors.New("vault contains no recipients")
 )
 
-// ReadVault reads and parses an env.lock file from the specified path.
-func ReadVault(filePath string) (*VaultEnvelope, error) {
+// ReadVaultWithDigest reads and parses an env.lock file and returns its SHA-256 hex digest.
+func ReadVaultWithDigest(filePath string) (*VaultEnvelope, string, error) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read vault file %q: %w", filePath, err)
+		return nil, "", fmt.Errorf("failed to read vault file %q: %w", filePath, err)
 	}
 
+	vault, err := parseVault(data)
+	if err != nil {
+		return nil, "", err
+	}
+
+	sum := sha256.Sum256(data)
+	return vault, hex.EncodeToString(sum[:]), nil
+}
+
+// ReadVault reads and parses an env.lock file from the specified path.
+func ReadVault(filePath string) (*VaultEnvelope, error) {
+	vault, _, err := ReadVaultWithDigest(filePath)
+	return vault, err
+}
+
+func parseVault(data []byte) (*VaultEnvelope, error) {
 	var vault VaultEnvelope
 	if err := json.Unmarshal(data, &vault); err != nil {
 		return nil, fmt.Errorf("%w: invalid JSON: %v", ErrCorruptVault, err)
@@ -46,26 +64,26 @@ func ReadVault(filePath string) (*VaultEnvelope, error) {
 	return &vault, nil
 }
 
-// WriteVault atomically writes a VaultEnvelope to disk as formatted JSON.
-func WriteVault(filePath string, vault *VaultEnvelope) error {
+// WriteVaultWithDigest atomically writes a VaultEnvelope to disk and returns its SHA-256 hex digest.
+func WriteVaultWithDigest(filePath string, vault *VaultEnvelope) (string, error) {
 	if vault == nil {
-		return errors.New("cannot write nil vault")
+		return "", errors.New("cannot write nil vault")
 	}
 
 	data, err := json.MarshalIndent(vault, "", "  ")
 	if err != nil {
-		return fmt.Errorf("failed to marshal vault: %w", err)
+		return "", fmt.Errorf("failed to marshal vault: %w", err)
 	}
 	data = append(data, '\n')
 
 	dir := filepath.Dir(filePath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("failed to create directory %q: %w", dir, err)
+		return "", fmt.Errorf("failed to create directory %q: %w", dir, err)
 	}
 
 	tmpFile, err := os.CreateTemp(dir, filepath.Base(filePath)+".*.tmp")
 	if err != nil {
-		return fmt.Errorf("failed to create temp file: %w", err)
+		return "", fmt.Errorf("failed to create temp file: %w", err)
 	}
 	tmpName := tmpFile.Name()
 	defer os.Remove(tmpName) // Clean up if rename doesn't happen
@@ -75,21 +93,28 @@ func WriteVault(filePath string, vault *VaultEnvelope) error {
 
 	if _, err := tmpFile.Write(data); err != nil {
 		tmpFile.Close()
-		return fmt.Errorf("failed to write vault to temp file: %w", err)
+		return "", fmt.Errorf("failed to write vault to temp file: %w", err)
 	}
 
 	if err := tmpFile.Sync(); err != nil {
 		tmpFile.Close()
-		return fmt.Errorf("failed to sync temp file: %w", err)
+		return "", fmt.Errorf("failed to sync temp file: %w", err)
 	}
 
 	if err := tmpFile.Close(); err != nil {
-		return fmt.Errorf("failed to close temp file: %w", err)
+		return "", fmt.Errorf("failed to close temp file: %w", err)
 	}
 
 	if err := os.Rename(tmpName, filePath); err != nil {
-		return fmt.Errorf("failed to atomically write vault to %q: %w", filePath, err)
+		return "", fmt.Errorf("failed to atomically write vault to %q: %w", filePath, err)
 	}
 
-	return nil
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// WriteVault atomically writes a VaultEnvelope to disk as formatted JSON.
+func WriteVault(filePath string, vault *VaultEnvelope) error {
+	_, err := WriteVaultWithDigest(filePath, vault)
+	return err
 }

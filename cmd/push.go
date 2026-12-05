@@ -1,11 +1,17 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/itskdhere/envlock/pkg/crypto"
 	"github.com/itskdhere/envlock/pkg/env"
 	"github.com/itskdhere/envlock/pkg/ui"
@@ -22,7 +28,9 @@ var pushCmd = &cobra.Command{
 	Long: `Encrypts raw .env bytes into env.lock using Curve25519 asymmetric envelope encryption.
 Preserves 100% of formatting, comments, blank lines, and custom quotes.
 Re-encrypts for the recipients of the existing env.lock, which your key must be able to
-decrypt, or encrypts for your own key on the initial push.`,
+decrypt, or encrypts for your own key on the initial push.
+Includes overwrite protection: if env.lock changed since your last pull or push, you
+will be prompted before modifying or deleting vault variables unless --force / -y is supplied.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return forEachTarget(func(p env.Paths) string { return p.EnvFile }, push)
 	},
@@ -41,7 +49,7 @@ func push(paths env.Paths) error {
 	}
 
 	var recipientPubKeys []string
-	existingVault, err := vault.ReadVault(paths.LockFile)
+	existingVault, vaultDigest, err := vault.ReadVaultWithDigest(paths.LockFile)
 	switch {
 	case err == nil:
 		// Decrypting rejects a hand-edited recipient list, not a whole vault forged for extra keys.
@@ -49,7 +57,7 @@ func push(paths env.Paths) error {
 		if err != nil {
 			return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 		}
-		crypto.WipeBytes(decrypted)
+		defer crypto.WipeBytes(decrypted)
 
 		recipientPubKeys, err = uniqueRecipients(existingVault)
 		if err != nil {
@@ -58,14 +66,22 @@ func push(paths env.Paths) error {
 		if err := confirmNewRecipients(paths.LockFile, recipientPubKeys, flagPushForce); err != nil {
 			return err
 		}
+		if err := confirmStaleVaultOverwrite(paths, vaultDigest, decrypted, rawEnv, flagPushForce); err != nil {
+			return err
+		}
+		crypto.WipeBytes(decrypted)
 	case errors.Is(err, fs.ErrNotExist):
 		recipientPubKeys = []string{rk.pubStr}
 	default:
 		return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 	}
 
-	if err := sealVault(paths.LockFile, rawEnv, recipientPubKeys); err != nil {
+	newDigest, err := sealVaultWithDigest(paths.LockFile, rawEnv, recipientPubKeys)
+	if err != nil {
 		return err
+	}
+	if err := rememberSyncedVault(paths.LockFile, newDigest); err != nil {
+		fmt.Println(ui.Warning("Failed to record sync state for %s: %v", paths.LockFile, err))
 	}
 
 	parsedVars, _ := env.Parse(rawEnv)
@@ -79,10 +95,109 @@ func push(paths env.Paths) error {
 	return nil
 }
 
+func confirmStaleVaultOverwrite(paths env.Paths, onDiskDigest string, decrypted, rawEnv []byte, force bool) error {
+	file := lockStateFile("synced", paths.LockFile)
+	if file == "" {
+		return nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to read sync state for %s: %w", paths.LockFile, err)
+	}
+	lastSynced := strings.TrimSpace(string(data))
+	if lastSynced == onDiskDigest || bytes.Equal(decrypted, rawEnv) {
+		return nil
+	}
+
+	modified, deleted, parseErr := diffVaultOverwrite(decrypted, rawEnv)
+	if parseErr == nil && len(modified) == 0 && len(deleted) == 0 {
+		return nil
+	}
+
+	if lastSynced == "" {
+		fmt.Println(ui.Warning("%s has not been synced on this machine; pushing %s would overwrite vault contents:", paths.LockFile, paths.EnvFile))
+	} else {
+		fmt.Println(ui.Warning("%s changed since your last pull/push; pushing %s would overwrite vault changes:", paths.LockFile, paths.EnvFile))
+	}
+	if parseErr != nil {
+		fmt.Printf("  %s\n", ui.Subtle("(Unable to list changed variable names due to .env syntax error)"))
+	} else {
+		printPushOverwriteSummary(modified, deleted)
+	}
+
+	if !force && !confirm(fmt.Sprintf("Overwrite %s?", paths.LockFile)) {
+		return fmt.Errorf("push aborted: vault changes preserved (run 'el pull%s' first or rerun with --force / -y)", targetFlagForLock(paths.LockFile))
+	}
+	return nil
+}
+
+func diffVaultOverwrite(vaultBytes, localBytes []byte) (modified, deleted []string, err error) {
+	vaultVars, err := env.Parse(vaultBytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	localVars, err := env.Parse(localBytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	for k, vVault := range vaultVars {
+		if vLocal, ok := localVars[k]; !ok {
+			deleted = append(deleted, k)
+		} else if vLocal != vVault {
+			modified = append(modified, k)
+		}
+	}
+	slices.Sort(modified)
+	slices.Sort(deleted)
+	return modified, deleted, nil
+}
+
+func printPushOverwriteSummary(modified, deleted []string) {
+	tilde, minus := "~", "-"
+	if !ui.IsColorDisabled() {
+		tilde = lipgloss.NewStyle().Foreground(ui.WarningColor).Render(tilde)
+		minus = lipgloss.NewStyle().Foreground(ui.ErrorColor).Render(minus)
+	}
+	for _, k := range modified {
+		fmt.Printf("  %s %s %s\n", tilde, ui.Bold(k), ui.Subtle("(would be modified)"))
+	}
+	for _, k := range deleted {
+		fmt.Printf("  %s %s %s\n", minus, ui.Bold(k), ui.Subtle("(would be deleted)"))
+	}
+}
+
+func rememberSyncedVault(lockFile, digest string) error {
+	file := lockStateFile("synced", lockFile)
+	if file == "" || digest == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(digest+"\n"), 0600)
+}
+
+func isVaultSynced(lockFile, digest string) bool {
+	file := lockStateFile("synced", lockFile)
+	if file == "" || digest == "" {
+		return false
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(data)) == digest
+}
+
 func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
+	_, err := sealVaultWithDigest(lockFile, plaintext, pubKeys)
+	return err
+}
+
+func sealVaultWithDigest(lockFile string, plaintext []byte, pubKeys []string) (string, error) {
 	dek, err := crypto.GenerateDEK()
 	if err != nil {
-		return fmt.Errorf("failed to generate DEK: %w", err)
+		return "", fmt.Errorf("failed to generate DEK: %w", err)
 	}
 	defer crypto.WipeBytes(dek)
 
@@ -90,12 +205,12 @@ func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
 	for _, pubKeyStr := range pubKeys {
 		pubKey, err := crypto.ParsePublicKey(pubKeyStr)
 		if err != nil {
-			return fmt.Errorf("invalid recipient public key %q: %w", pubKeyStr, err)
+			return "", fmt.Errorf("invalid recipient public key %q: %w", pubKeyStr, err)
 		}
 
 		ephPub, wrappedDEKHex, err := crypto.WrapDEK(dek, pubKey)
 		if err != nil {
-			return fmt.Errorf("failed to wrap DEK for recipient %s: %w", pubKeyStr, err)
+			return "", fmt.Errorf("failed to wrap DEK for recipient %s: %w", pubKeyStr, err)
 		}
 
 		recipientEntries = append(recipientEntries, vault.RecipientEntry{
@@ -112,22 +227,23 @@ func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
 	}
 	iv, ciphertext, err := crypto.EncryptPayload(plaintext, dek, envelope.PayloadAAD())
 	if err != nil {
-		return fmt.Errorf("failed to encrypt payload: %w", err)
+		return "", fmt.Errorf("failed to encrypt payload: %w", err)
 	}
 	envelope.IV = hex.EncodeToString(iv)
 	envelope.Ciphertext = hex.EncodeToString(ciphertext)
 
-	if err := vault.WriteVault(lockFile, envelope); err != nil {
-		return fmt.Errorf("failed to write vault file %s: %w", lockFile, err)
+	digest, err := vault.WriteVaultWithDigest(lockFile, envelope)
+	if err != nil {
+		return "", fmt.Errorf("failed to write vault file %s: %w", lockFile, err)
 	}
 	if err := rememberRecipients(lockFile, pubKeys); err != nil {
 		fmt.Println(ui.Warning("Failed to record the recipients of %s, so keys added elsewhere won't be flagged: %v", lockFile, err))
 	}
-	return nil
+	return digest, nil
 }
 
 func init() {
-	pushCmd.Flags().BoolVarP(&flagPushForce, "force", "y", false, "Encrypt for recipients you haven't encrypted for before without asking")
+	pushCmd.Flags().BoolVarP(&flagPushForce, "force", "y", false, "Skip confirmations for overwriting vault changes and unfamiliar recipients")
 	pushCmd.Flags().BoolVarP(&flagRecursive, "recursive", "r", false, "Encrypt every .env in this directory and its subdirectories")
 	rootCmd.AddCommand(pushCmd)
 }

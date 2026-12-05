@@ -273,6 +273,10 @@ func rememberRecipients(lockFile string, keys []string) error {
 }
 
 func knownRecipientsFile(lockFile string) string {
+	return lockStateFile("known", lockFile)
+}
+
+func lockStateFile(bucket, lockFile string) string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
@@ -286,11 +290,11 @@ func knownRecipientsFile(lockFile string) string {
 		lockFile = strings.ToLower(lockFile)
 	}
 	sum := sha256.Sum256([]byte(lockFile))
-	return filepath.Join(dir, "envlock", "known", hex.EncodeToString(sum[:]))
+	return filepath.Join(dir, "envlock", bucket, hex.EncodeToString(sum[:]))
 }
 
 func editRecipients(lockFile string, edit func(keys []string, self string) ([]string, error)) error {
-	envelope, err := vault.ReadVault(lockFile)
+	envelope, preEditDigest, err := vault.ReadVaultWithDigest(lockFile)
 	if err != nil {
 		return fmt.Errorf("failed to read vault %s: %w", lockFile, err)
 	}
@@ -315,8 +319,15 @@ func editRecipients(lockFile string, edit func(keys []string, self string) ([]st
 	if err != nil {
 		return err
 	}
-	if err := sealVault(lockFile, plaintext, keys); err != nil {
+	wasSynced := isVaultSynced(lockFile, preEditDigest)
+	newDigest, err := sealVaultWithDigest(lockFile, plaintext, keys)
+	if err != nil {
 		return err
+	}
+	if wasSynced {
+		if err := rememberSyncedVault(lockFile, newDigest); err != nil {
+			fmt.Println(ui.Warning("Failed to record sync state for %s: %v", lockFile, err))
+		}
 	}
 
 	fmt.Println(ui.Success("Re-encrypted %s for %d recipient(s)", lockFile, len(keys)))

@@ -1053,3 +1053,260 @@ func TestMultiKeyLocalThenGlobalAndRecipientDetails(t *testing.T) {
 		t.Fatalf("expected unauthorized warning + alternate local key hint, got:\n%s", buf.String())
 	}
 }
+
+func TestPushStaleEnvProtectsTeammateChanges(t *testing.T) {
+	inTempProject(t)
+	t.Setenv("NO_COLOR", "1")
+
+	alice, alicePub, _ := crypto.GenerateKeyPair()
+	alicePrivStr := crypto.FormatPrivateKey(alice)
+	alicePubStr := crypto.FormatPublicKey(alicePub)
+	t.Setenv("ENVLOCK_KEY", alicePrivStr)
+
+	if err := env.WriteEnvFile(".env", []byte("SHARED=initial\nKEEP=1\n")); err != nil {
+		t.Fatalf("write .env failed: %v", err)
+	}
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("initial push failed: %v", err)
+	}
+
+	// Normal local edit while env.lock is unchanged on disk must push without prompting.
+	if err := env.WriteEnvFile(".env", []byte("SHARED=alice_stale_val\nKEEP=1\n")); err != nil {
+		t.Fatalf("write local edit failed: %v", err)
+	}
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push after local edit must not prompt: %v", err)
+	}
+
+	// Teammate updates env.lock remotely (simulated by writing a fresh vault without updating Alice's sync state).
+	teammateVault := []byte("SHARED=teammate_secret_val\nTEAM_NEW=teammate_added_val\nKEEP=1\n")
+	if err := sealVault("env.lock", teammateVault, []string{alicePubStr}); err != nil {
+		t.Fatalf("sealVault failed: %v", err)
+	}
+
+	// Running `el run` does not update local .env and must NOT mark env.lock as synced.
+	var runErr error
+	_ = captureStderr(t, func() {
+		runErr = runCmd.RunE(runCmd, []string{"envlock-no-such-cmd"})
+	})
+	var exitErr *exitError
+	if !errors.As(runErr, &exitErr) || exitErr.code != 127 {
+		t.Fatalf("expected exit 127 from missing command in run, got: %v", runErr)
+	}
+	// Restore ENVLOCK_KEY cleared in-process by runCmd.
+	t.Setenv("ENVLOCK_KEY", alicePrivStr)
+
+	// Stale push aborted on "n" must list only variable names (never values) and preserve teammate's vault.
+	withStdin(t, "n\n")
+	var pushErr error
+	out := captureStdout(t, func() {
+		pushErr = pushCmd.RunE(pushCmd, nil)
+	})
+	if pushErr == nil || !strings.Contains(pushErr.Error(), "push aborted") {
+		t.Fatalf("stale push declined with 'n' must abort, got: %v", pushErr)
+	}
+	for _, wantName := range []string{"SHARED", "TEAM_NEW"} {
+		if !strings.Contains(out, wantName) {
+			t.Fatalf("expected warning output to name %q, got:\n%s", wantName, out)
+		}
+	}
+	for _, secretVal := range []string{"teammate_secret_val", "teammate_added_val", "alice_stale_val"} {
+		if strings.Contains(out, secretVal) {
+			t.Fatalf("push warning leaked secret value %q in output:\n%s", secretVal, out)
+		}
+	}
+	if strings.Contains(out, "KEEP") {
+		t.Fatalf("unchanged variable KEEP should not be listed in overwrite diff:\n%s", out)
+	}
+	if got, err := decryptVault("env.lock"); err != nil || !bytes.Equal(got, teammateVault) {
+		t.Fatalf("aborted push modified env.lock: got=%q err=%v", got, err)
+	}
+
+	// Confirming with "y" overwrites env.lock and updates sync state.
+	withStdin(t, "y\n")
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("confirmed stale push failed: %v", err)
+	}
+	if got, err := decryptVault("env.lock"); err != nil || string(got) != "SHARED=alice_stale_val\nKEEP=1\n" {
+		t.Fatalf("confirmed push did not write local .env: got=%q err=%v", got, err)
+	}
+
+	// Subsequent local edit pushes cleanly without prompting.
+	if err := env.WriteEnvFile(".env", []byte("SHARED=alice_v2\nKEEP=1\n")); err != nil {
+		t.Fatalf("write alice_v2 failed: %v", err)
+	}
+	withStdin(t, "")
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push after synced confirm must not prompt: %v", err)
+	}
+
+	// --force / -y bypasses the stale overwrite prompt.
+	if err := sealVault("env.lock", []byte("SHARED=bob_v2\nBOB_KEY=bob_secret2\nKEEP=1\n"), []string{alicePubStr}); err != nil {
+		t.Fatalf("sealVault bob_v2 failed: %v", err)
+	}
+	flagPushForce = true
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push --force must bypass stale confirmation: %v", err)
+	}
+	flagPushForce = false
+
+	// pull updates local .env and sync state so subsequent edits push without prompting.
+	if err := sealVault("env.lock", []byte("SHARED=bob_v3\nKEEP=1\n"), []string{alicePubStr}); err != nil {
+		t.Fatalf("sealVault bob_v3 failed: %v", err)
+	}
+	flagPullForce = true
+	if err := pullCmd.RunE(pullCmd, nil); err != nil {
+		t.Fatalf("pull --force failed: %v", err)
+	}
+	flagPullForce = false
+	if err := env.WriteEnvFile(".env", []byte("SHARED=alice_v3\nKEEP=1\n")); err != nil {
+		t.Fatalf("write alice_v3 failed: %v", err)
+	}
+	withStdin(t, "")
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push after pull must not prompt: %v", err)
+	}
+}
+
+func TestPushStaleCheckEdgeCases(t *testing.T) {
+	t.Run("recipient edit preserves sync only when already synced", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		_, charliePub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		charliePubStr := crypto.FormatPublicKey(charliePub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("initial push failed: %v", err)
+		}
+
+		// Synced machine runs recipient add, then edits .env and pushes -> no prompt.
+		if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err != nil {
+			t.Fatalf("recipient add bob failed: %v", err)
+		}
+		_ = env.WriteEnvFile(".env", []byte("FOO=2\n"))
+		withStdin(t, "")
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("push after synced recipient add must not prompt: %v", err)
+		}
+
+		// Teammate pushes new vault while Alice is unsynced; Alice runs recipient add before pulling.
+		if err := sealVault("env.lock", []byte("FOO=bob_val\nBAR=bar_val\n"), []string{alicePubStr, bobPubStr}); err != nil {
+			t.Fatalf("sealVault failed: %v", err)
+		}
+		if err := recipientAddCmd.RunE(recipientAddCmd, []string{charliePubStr}); err != nil {
+			t.Fatalf("recipient add charlie failed: %v", err)
+		}
+
+		withStdin(t, "n\n")
+		var pushErr error
+		out := captureStdout(t, func() {
+			pushErr = pushCmd.RunE(pushCmd, nil)
+		})
+		if pushErr == nil || !strings.Contains(pushErr.Error(), "push aborted") {
+			t.Fatalf("stale push after unsynced recipient add must still prompt and abort on 'n', got: %v", pushErr)
+		}
+		if !strings.Contains(out, "FOO") || !strings.Contains(out, "BAR") {
+			t.Fatalf("expected FOO and BAR in overwrite warning, got:\n%s", out)
+		}
+		if strings.Contains(out, "bob_val") || strings.Contains(out, "bar_val") {
+			t.Fatalf("overwrite warning leaked values:\n%s", out)
+		}
+	})
+
+	t.Run("never synced machine warns before overwriting existing vault", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		if err := sealVault("env.lock", []byte("SECRET=from_team\n"), []string{crypto.FormatPublicKey(alicePub)}); err != nil {
+			t.Fatalf("sealVault failed: %v", err)
+		}
+		_ = env.WriteEnvFile(".env", []byte("OTHER=local_only\n"))
+
+		withStdin(t, "n\n")
+		var pushErr error
+		out := captureStdout(t, func() {
+			pushErr = pushCmd.RunE(pushCmd, nil)
+		})
+		if pushErr == nil || !strings.Contains(pushErr.Error(), "push aborted") {
+			t.Fatalf("push on never-synced machine must prompt before deleting vault variables, got: %v", pushErr)
+		}
+		if !strings.Contains(out, "SECRET") || strings.Contains(out, "from_team") || strings.Contains(out, "local_only") {
+			t.Fatalf("unexpected warning output:\n%s", out)
+		}
+	})
+
+	t.Run("invalid dotenv syntax still prompts when vault changed", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("initial push failed: %v", err)
+		}
+		if err := sealVault("env.lock", []byte("FOO=bob_secret\n"), []string{crypto.FormatPublicKey(alicePub)}); err != nil {
+			t.Fatalf("sealVault failed: %v", err)
+		}
+		_ = env.WriteEnvFile(".env", []byte("BAD KEY WITHOUT EQUALS\n"))
+
+		withStdin(t, "n\n")
+		var pushErr error
+		out := captureStdout(t, func() {
+			pushErr = pushCmd.RunE(pushCmd, nil)
+		})
+		if pushErr == nil || !strings.Contains(pushErr.Error(), "push aborted") {
+			t.Fatalf("stale push with unparseable .env must still prompt and abort on 'n', got: %v", pushErr)
+		}
+		if strings.Contains(out, "bob_secret") {
+			t.Fatalf("output leaked vault secret:\n%s", out)
+		}
+	})
+
+	t.Run("sync state is isolated per environment", func(t *testing.T) {
+		inTempProject(t)
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("ENV=default\n"))
+		_ = env.WriteEnvFile(".env.staging", []byte("ENV=staging\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("default push failed: %v", err)
+		}
+		flagEnv = "staging"
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("staging push failed: %v", err)
+		}
+		flagEnv = ""
+
+		// Remote change in default env.lock must not disturb staging sync state.
+		if err := sealVault("env.lock", []byte("ENV=remote_default\n"), []string{alicePubStr}); err != nil {
+			t.Fatalf("sealVault default failed: %v", err)
+		}
+		_ = env.WriteEnvFile(".env.staging", []byte("ENV=staging_updated\n"))
+		flagEnv = "staging"
+		withStdin(t, "")
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("staging push must remain synced independently: %v", err)
+		}
+		flagEnv = ""
+
+		withStdin(t, "n\n")
+		if err := pushCmd.RunE(pushCmd, nil); err == nil || !strings.Contains(err.Error(), "push aborted") {
+			t.Fatalf("default push must still detect stale default env.lock, got: %v", err)
+		}
+	})
+}

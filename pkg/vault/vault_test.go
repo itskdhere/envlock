@@ -1,6 +1,8 @@
 package vault
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,16 +27,30 @@ func TestVaultReadWrite(t *testing.T) {
 		},
 	}
 
-	if err := WriteVault(vaultPath, envelope); err != nil {
-		t.Fatalf("WriteVault failed: %v", err)
+	writeDigest, err := WriteVaultWithDigest(vaultPath, envelope)
+	if err != nil {
+		t.Fatalf("WriteVaultWithDigest failed: %v", err)
 	}
 	if info, err := os.Stat(vaultPath); err == nil && runtime.GOOS != "windows" && info.Mode().Perm() != 0644 {
 		t.Errorf("env.lock mode = %v, want 0644", info.Mode().Perm())
 	}
 
-	loaded, err := ReadVault(vaultPath)
+	diskBytes, err := os.ReadFile(vaultPath)
 	if err != nil {
-		t.Fatalf("ReadVault failed: %v", err)
+		t.Fatalf("os.ReadFile failed: %v", err)
+	}
+	wantSum := sha256.Sum256(diskBytes)
+	wantDigest := hex.EncodeToString(wantSum[:])
+	if writeDigest != wantDigest {
+		t.Errorf("write digest = %q, want %q", writeDigest, wantDigest)
+	}
+
+	loaded, readDigest, err := ReadVaultWithDigest(vaultPath)
+	if err != nil {
+		t.Fatalf("ReadVaultWithDigest failed: %v", err)
+	}
+	if readDigest != wantDigest {
+		t.Errorf("read digest = %q, want %q", readDigest, wantDigest)
 	}
 
 	if loaded.Version != envelope.Version {
@@ -58,12 +74,15 @@ func TestVaultReadWrite(t *testing.T) {
 	if err := WriteVault(vaultPath, envelope); err != nil {
 		t.Fatalf("WriteVault overwrite failed: %v", err)
 	}
-	loaded2, err := ReadVault(vaultPath)
+	loaded2, readDigest2, err := ReadVaultWithDigest(vaultPath)
 	if err != nil {
-		t.Fatalf("ReadVault after overwrite failed: %v", err)
+		t.Fatalf("ReadVaultWithDigest after overwrite failed: %v", err)
 	}
 	if loaded2.Ciphertext != "cafebabe" {
 		t.Errorf("overwritten ciphertext mismatch: %s", loaded2.Ciphertext)
+	}
+	if readDigest2 == readDigest {
+		t.Errorf("expected overwritten vault digest to change")
 	}
 
 	// Corrupt JSON test
