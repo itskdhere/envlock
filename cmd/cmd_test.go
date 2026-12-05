@@ -380,6 +380,84 @@ func TestPushFlagsARestoredRecipient(t *testing.T) {
 	}
 }
 
+func TestRecipientRemoveUnknownKeyDoesNotPrompt(t *testing.T) {
+	inTempProject(t)
+	t.Setenv("NO_COLOR", "1")
+
+	owner, _, _ := crypto.GenerateKeyPair()
+	mate, matePub, _ := crypto.GenerateKeyPair()
+	_, strangerPub, _ := crypto.GenerateKeyPair()
+	_, addedPub, _ := crypto.GenerateKeyPair()
+	ownerPubStr := crypto.FormatPublicKey(owner.PublicKey())
+	matePubStr := crypto.FormatPublicKey(matePub)
+	strangerPubStr := crypto.FormatPublicKey(strangerPub)
+	addedPubStr := crypto.FormatPublicKey(addedPub)
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
+
+	_ = env.WriteEnvFile(".env", []byte("FOO=bar\n"))
+	if err := pushCmd.RunE(pushCmd, nil); err != nil {
+		t.Fatalf("push failed: %v", err)
+	}
+	if err := recipientAddCmd.RunE(recipientAddCmd, []string{matePubStr}); err != nil {
+		t.Fatalf("add mate failed: %v", err)
+	}
+	withMate, _ := os.ReadFile("env.lock")
+	if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{matePubStr}); err != nil {
+		t.Fatalf("remove mate failed: %v", err)
+	}
+
+	// Simulate restored unfamiliar key in env.lock; removing it must not ask "Encrypt for them too?".
+	_ = os.WriteFile("env.lock", withMate, 0644)
+	withStdin(t, "")
+	var rmErr error
+	rmOut := captureStdout(t, func() {
+		rmErr = recipientRemoveCmd.RunE(recipientRemoveCmd, []string{matePubStr})
+	})
+	if rmErr != nil {
+		t.Fatalf("recipient rm <unknown_key> must succeed without prompting: %v\noutput:\n%s", rmErr, rmOut)
+	}
+	if strings.Contains(rmOut, "Encrypt for them too?") || strings.Contains(rmOut, "haven't encrypted it for before") {
+		t.Fatalf("recipient rm <unknown_key> must not prompt about unfamiliar keys, got:\n%s", rmOut)
+	}
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(mate))
+	if _, err := decryptVault("env.lock"); err == nil {
+		t.Fatal("removed unknown key must no longer decrypt env.lock")
+	}
+	t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(owner))
+
+	// When removing a known key while another unfamiliar key remains, it must still prompt about the remaining unfamiliar key.
+	if err := sealVault("env.lock", []byte("FOO=bar\n"), []string{ownerPubStr, matePubStr, strangerPubStr}); err != nil {
+		t.Fatalf("sealVault failed: %v", err)
+	}
+	if err := rememberRecipients("env.lock", []string{ownerPubStr, matePubStr}); err != nil {
+		t.Fatalf("rememberRecipients failed: %v", err)
+	}
+	withStdin(t, "n\n")
+	var rmOtherErr error
+	rmOtherOut := captureStdout(t, func() {
+		rmOtherErr = recipientRemoveCmd.RunE(recipientRemoveCmd, []string{matePubStr})
+	})
+	if rmOtherErr == nil {
+		t.Fatal("removing known key when another unfamiliar key remains must abort on 'n'")
+	}
+	if !strings.Contains(rmOtherOut, strangerPubStr) || strings.Contains(rmOtherOut, matePubStr) {
+		t.Fatalf("expected warning for remaining unfamiliar key only, got:\n%s", rmOtherOut)
+	}
+
+	// Explicitly adding a new key prompts only about the existing unfamiliar key, not the key just passed.
+	withStdin(t, "n\n")
+	var addErr error
+	addOut := captureStdout(t, func() {
+		addErr = recipientAddCmd.RunE(recipientAddCmd, []string{addedPubStr})
+	})
+	if addErr == nil {
+		t.Fatal("add when unfamiliar key exists must abort on 'n'")
+	}
+	if !strings.Contains(addOut, strangerPubStr) || strings.Contains(addOut, addedPubStr) {
+		t.Fatalf("expected warning for existing unfamiliar key only (not passed pubkey), got:\n%s", addOut)
+	}
+}
+
 func TestRecipientCommandsFollowEnvFlag(t *testing.T) {
 	inTempProject(t)
 

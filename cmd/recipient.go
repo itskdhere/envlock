@@ -133,7 +133,7 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 			return err
 		}
 		return forEachTarget(lockFileOf, func(paths env.Paths) error {
-			err := editRecipients(paths.LockFile, func(keys []string, _ string) ([]string, error) {
+			err := editRecipients(paths.LockFile, key, func(keys []string, _ string) ([]string, error) {
 				if slices.Contains(keys, key) {
 					return nil, errRecipientUnchanged
 				}
@@ -170,7 +170,7 @@ had the plaintext, so rotate the secrets it could read.`,
 		}
 		return forEachTarget(lockFileOf, func(paths env.Paths) error {
 			lockFile := paths.LockFile
-			err := editRecipients(lockFile, func(keys []string, self string) ([]string, error) {
+			err := editRecipients(lockFile, "", func(keys []string, self string) ([]string, error) {
 				i := slices.Index(keys, key)
 				if i < 0 {
 					return nil, errRecipientUnchanged
@@ -293,7 +293,7 @@ func lockStateFile(bucket, lockFile string) string {
 	return filepath.Join(dir, "envlock", bucket, hex.EncodeToString(sum[:]))
 }
 
-func editRecipients(lockFile string, edit func(keys []string, self string) ([]string, error)) error {
+func editRecipients(lockFile, allowedKey string, edit func(keys []string, self string) ([]string, error)) error {
 	envelope, preEditDigest, err := vault.ReadVaultWithDigest(lockFile)
 	if err != nil {
 		return fmt.Errorf("failed to read vault %s: %w", lockFile, err)
@@ -312,11 +312,15 @@ func editRecipients(lockFile string, edit func(keys []string, self string) ([]st
 	if err != nil {
 		return err
 	}
-	if err := confirmNewRecipients(lockFile, keys, flagRecipientForce); err != nil {
-		return err
-	}
 	keys, err = edit(keys, rk.pubStr)
 	if err != nil {
+		return err
+	}
+	toCheck := keys
+	if allowedKey != "" {
+		toCheck = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return k == allowedKey })
+	}
+	if err := confirmNewRecipients(lockFile, toCheck, flagRecipientForce); err != nil {
 		return err
 	}
 	wasSynced := isVaultSynced(lockFile, preEditDigest)
