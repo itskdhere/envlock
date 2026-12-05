@@ -41,7 +41,8 @@ var recipientListCmd = &cobra.Command{
 	Use:     "list",
 	Aliases: []string{"ls"},
 	Short:   "List the public keys env.lock is encrypted for",
-	Long: `Prints the recipient public keys in env.lock's header, one per line.
+	Long: `Prints the public keys env.lock is encrypted for. In a terminal, your own key is
+marked (you) and the active key source is shown; when piped, one key per line.
 No private key is needed. A hand-edited list is only caught when the vault is decrypted.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {

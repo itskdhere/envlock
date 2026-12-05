@@ -25,7 +25,7 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "envlock",
 	Short: "Zero-cloud, asymmetric envelope encryption for environment secrets",
-	Long: `EnvLock (el) keeps your .env files local and uncommitted while securely storing 
+	Long: `EnvLock (el) keeps your .env files local and uncommitted while securely storing
 tamper-evident, encrypted snapshots (env.lock) directly in your Git repository.
 Protected by Curve25519 (X25519 ECDH) asymmetric envelope encryption and AES-256-GCM.`,
 	// Execute prints errors itself; set here because PersistentPreRun is skipped on parse errors.
@@ -242,12 +242,20 @@ func renderStyledHelp(cmd *cobra.Command) {
 	if ui.IsColorDisabled() {
 		fmt.Println(title + " – " + cmd.Short)
 		fmt.Println()
+		if cmd.Long != "" {
+			fmt.Println(cmd.Long)
+			fmt.Println()
+		}
 		_ = cmd.Usage()
 		return
 	}
 
 	fmt.Println(ui.Primary(title) + " – " + cmd.Short)
 	fmt.Println()
+	if cmd.Long != "" {
+		fmt.Println(cmd.Long)
+		fmt.Println()
+	}
 
 	fmt.Println(ui.Bold("USAGE:"))
 	if cmd.Runnable() {
@@ -316,7 +324,7 @@ func renderStyledHelp(cmd *cobra.Command) {
 		fmt.Println()
 	}
 
-	pflags := cmd.PersistentFlags()
+	pflags := cmd.InheritedFlags()
 	if pflags.HasAvailableFlags() {
 		fmt.Println(ui.Bold("GLOBAL FLAGS:"))
 		fmt.Print(pflags.FlagUsages())
@@ -342,7 +350,9 @@ func renderStyledHelp(cmd *cobra.Command) {
 		fmt.Println()
 	}
 
-	fmt.Printf("Use \"%s [command] --help\" for more information about a command.\n", cmd.CommandPath())
+	if cmd.HasAvailableSubCommands() {
+		fmt.Printf("Use \"%s [command] --help\" for more information about a command.\n", cmd.CommandPath())
+	}
 }
 
 func init() {

@@ -25,7 +25,7 @@ var pullCmd = &cobra.Command{
 	Aliases: []string{"dec", "decrypt"},
 	Short:   "Decrypt env.lock into local .env with byte-for-byte fidelity",
 	Long: `Decrypts env.lock using your private key and writes the plaintext .env file.
-Includes overwrite protection: if local .env has uncommitted changes, you will be prompted
+Includes overwrite protection: if your local .env differs from env.lock, you will be prompted
 before overwriting unless --force / -y is supplied.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return forEachTarget(lockFileOf, pull)
