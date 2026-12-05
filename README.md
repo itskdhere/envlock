@@ -16,141 +16,120 @@
 
 </div>
 
-Zero-cloud, tamper-evident asymmetric envelope encryption for environment secrets.  
-Keep your `.env` files local and uncommitted while securely checking encrypted snapshots (`env.lock`) directly into Git.
+Zero-cloud, tamper-evident encryption for your `.env` files.  
+Keep `.env` local and out of Git, and commit an encrypted snapshot (`env.lock`) instead. Each teammate decrypts it with their own key.
 
 ## 🚀 Key Features
 
-- **Zero Cloud & Zero SaaS:** Pure Curve25519 (X25519 ECDH) asymmetric key exchange and AES-256-GCM envelope encryption. No cloud accounts, tokens, or servers.
-- **Sub-10ms Latency:** Instantaneous push/pull operations with hardware-accelerated standard library cryptography.
-- **Byte-for-Byte Fidelity:** Preserves 100% of formatting, comments (`#`), section dividers, multiline values, and custom quoting.
-- **Process-Table Hardened:** Strictly disallows passing private keys as CLI argument strings to prevent leaking secrets to `ps aux` or shell histories.
-- **Ergonomic Short Alias (`el`):** Ships with both `envlock` and the short alias `el` out of the box.
+- **Zero Cloud & Zero SaaS:** Curve25519 (X25519) key exchange and AES-256-GCM envelope encryption. No accounts, tokens, or servers.
+- **Fast:** Push and pull are near-instant, using Go's hardware-accelerated standard library cryptography.
+- **Byte-for-Byte Fidelity:** Comments, blank lines, section dividers, multiline values, and quoting come back exactly as written.
+- **Tamper-Evident:** Every `env.lock` is signed by whoever pushed it, so hand edits and forged files are caught.
+- **No Keys on the Command Line:** Private keys are never accepted as CLI arguments, so they can't leak into `ps aux` or shell history.
+- **Short Alias:** Use `envlock` or just `el`.
 
-## ⚡ Quick Install / Update
+## ⚡ Install / Update
 
-### macOS & Linux
+**macOS & Linux**
 
 ```bash
 curl -fsSL https://envlock.itskdhere.com/install | bash
 ```
 
-### Windows (PowerShell)
+**Windows (PowerShell)**
 
 ```powershell
 irm https://envlock.itskdhere.com/install | iex
 ```
 
-### Go Developers
+**Go**
 
 ```bash
 go install github.com/itskdhere/envlock@latest
 ```
 
-> [!TIP]
-> **Prefer direct scripts or want to inspect before running?**
->
-> - **macOS / Linux:** [`https://envlock.itskdhere.com/install.sh`](https://envlock.itskdhere.com/install.sh)
-> - **Windows:** [`https://envlock.itskdhere.com/install.ps1`](https://envlock.itskdhere.com/install.ps1)
+This installs only `envlock`. The `el` alias comes with the install scripts and release archives.
 
-To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.10.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`: `curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.10.0 bash`.
+The scripts are also available directly: [`install.sh`](https://envlock.itskdhere.com/install.sh), [`install.ps1`](https://envlock.itskdhere.com/install.ps1).
 
-EnvLock checks GitHub for a new release at most every 6 hours and prints a notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
-
-### Uninstall
-
-#### macOS & Linux
+To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.10.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`:
 
 ```bash
-curl -fsSL https://envlock.itskdhere.com/uninstall | bash
+curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.10.0 bash
 ```
 
-#### Windows (PowerShell)
-
-```powershell
-irm https://envlock.itskdhere.com/uninstall | iex
-```
-
-Or use **Settings > Apps**, or winget:
-
-```powershell
-winget uninstall envlock
-```
-
-#### Go Developers
-
-```bash
-rm "$(go env GOPATH)/bin/envlock"   # envlock.exe on Windows
-```
-
-Uninstalling never deletes your keys.
-
-> [!TIP]
-> **Prefer direct scripts or want to inspect before running?**
->
-> - **macOS / Linux:** [`https://envlock.itskdhere.com/uninstall.sh`](https://envlock.itskdhere.com/uninstall.sh)
-> - **Windows:** [`https://envlock.itskdhere.com/uninstall.ps1`](https://envlock.itskdhere.com/uninstall.ps1)
+**Update notices:** EnvLock checks GitHub for a new release at most every 6 hours and prints a notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
 
 ## 🛠️ Quick Start
 
-### 1. Initialize your repository
-
 ```bash
-envlock init
-# or: el init
+el init               # add safety rules to .gitignore and .gitattributes
+el keygen             # create your keypair
+el push               # encrypt .env -> env.lock (commit this file)
+el pull               # decrypt env.lock -> .env
+el run -- npm start   # run a command with secrets in memory, no .env on disk
 ```
 
-Adds safety rules to `.gitignore` (ignoring `.env`, `.env.*`, `*.key`, and `*.pub` while keeping `.env.example`, `env.lock` and `env.*.lock` tracked) and `.gitattributes` (binary merge protection).
+### `el init`
 
-### 2. Generate your identity keypair
+- Adds rules to `.gitignore`: ignore `.env`, `.env.*`, `*.key`, and `*.pub`, but keep `.env.example`, `env.lock`, and `env.*.lock` tracked.
+- Adds rules to `.gitattributes` that tell Git never to merge lock files line by line.
+- Creates a sample `.env` if neither `.env` nor `env.lock` exists yet.
 
-```bash
-envlock keygen
-# or: el keygen
-```
+### `el keygen`
 
-Interactively prompts you to choose between saving the keypair locally (in the current project) or globally (in your user config directory). You can bypass the prompt by specifying `--local` (`-l`) or `--global` (`-g`).
+Asks where to save your keypair: in the project (`envlock.key` / `envlock.pub`) or globally (`default.key` / `default.pub`, see [Keys](#-keys)). Skip the question with `--local` (`-l`) or `--global` (`-g`).
 
-Creates `envlock.key` (readable only by you, on every OS) and `envlock.pub` (or `default.key` and `default.pub` when global). EnvLock warns if a local key isn't gitignored, or if another key or existing `env.lock` is already present. In terminals that support OSC 52, the public key is also copied to your clipboard.
+The private key is readable only by you, on every OS. Share the public key (`el_pub_...`) with your team. In terminals that support OSC 52, it's also copied to your clipboard. EnvLock warns if a local key isn't gitignored, if another key takes precedence over it, or if an existing `env.lock` isn't encrypted for it yet.
 
-> **Tip:** Use `envlock keygen --global` (or `-g`) to store your keypair centrally in your user config directory (`~/.config/envlock/keys/` on Linux, `~/Library/Application Support/envlock/keys/` on macOS, `%APPDATA%\envlock\keys\` on Windows) across all projects.
->
-> **Key Precedence:** EnvLock picks the first key found from `--key-file` (path or `-` for stdin), `ENVLOCK_KEY`, `ENVLOCK_KEY_PATH`, `./envlock.key` (walking up to the Git root), then global `default.key`. `push` and `pull` print which key source was used; use `--key-file <path>` or `ENVLOCK_KEY_PATH` to switch keys or authorize a new local key using an existing global key.
+### `el push`
 
-### 3. Encrypt local `.env` into `env.lock`
+Encrypts `.env` into `env.lock`, which is safe to commit.
 
-```bash
-envlock push
-# or: el push
-```
+- The first push encrypts for your key only. Later pushes keep the same recipients and need a key that can decrypt the current `env.lock`.
+- If `env.lock` changed since your last pull or push (say, a teammate pushed), EnvLock lists the variables your push would modify or delete and asks first.
 
-Encrypts your plaintext `.env` into a tamper-evident `env.lock` file. You can safely commit `env.lock` to Git. Later pushes re-encrypt for the same recipients and need a key that can decrypt the current `env.lock`.
+### `el pull`
 
-Editing `env.lock` by hand, including its recipient list, makes decryption fail. Each push also signs the envelope with the pusher's key (`pusher` and per-recipient `pusher_auth`), and `pull` and `run` refuse an `env.lock` signed by a key your machine hasn't verified before. Treat unexpected `env.lock` recipient additions in pull requests with care.
+Restores `.env` exactly as it was pushed. If your local `.env` differs, EnvLock lists which variables were added, modified, or removed locally and asks before overwriting.
 
-### 4. Decrypt `env.lock` into local `.env`
+Use `-y` / `--force` on `push` or `pull` to skip these questions.
+
+### `el run`
 
 ```bash
-envlock pull
-# or: el pull
+el run -- npm start
+el run -e prod -- ./deploy.sh
 ```
 
-Restores the exact `.env` file byte-for-byte. If local unpushed changes exist, EnvLock lists which variables were added, modified, or removed locally and asks before overwriting (`--force` / `-y` to bypass).
+Decrypts `env.lock` in memory and runs the command with its variables in the environment. No plaintext `.env` is written to disk.
 
-### 5. Run commands with secrets injected in memory
+- Vault variables override host variables, unless you pass `--no-override`.
+- Stdin/stdout/stderr, `Ctrl+C`, and the exit code pass straight through.
+- If your local `.env` differs from `env.lock`, EnvLock warns you and uses the vault's values.
+- `$VAR` and `${VAR}` in unquoted and double-quoted values expand from earlier keys, then the host environment. Unknown references are left as-is. Use single quotes, or `\$` inside double quotes, for a literal `$`.
 
-```bash
-envlock run -- npm start
-# or: el run -e prod -- ./deploy.sh
-```
+## 🔑 Keys
 
-Decrypts `env.lock` in memory and runs the command with its variables in the environment. No plaintext `.env` is ever written to disk. Vault variables override host variables unless you pass `--no-override`. Stdin/stdout/stderr, `Ctrl+C`, and the exit code pass straight through. If your local `.env` differs from `env.lock`, EnvLock warns you and uses the vault's values.
+Global keys live in your user config directory:
 
-`$VAR` and `${VAR}` in unquoted and double-quoted values expand from earlier keys, then the host environment (unknown references are left as-is). Use single quotes, or `\$` inside double quotes, to keep a literal `$`.
+- **Linux:** `~/.config/envlock/keys/`
+- **macOS:** `~/Library/Application Support/envlock/keys/`
+- **Windows:** `%APPDATA%\envlock\keys\`
+
+EnvLock uses the first key it finds, in this order:
+
+1. `--key-file <path>` (or `--key-file -` to read it from stdin)
+2. `ENVLOCK_KEY` (the key itself)
+3. `ENVLOCK_KEY_PATH` (path to a key file)
+4. `envlock.key` in the current directory, then each parent directory up to the Git root
+5. The global `default.key`
+
+`push` and `pull` print which key they used. To use a different one, pass `--key-file` or set `ENVLOCK_KEY_PATH`.
 
 ## 👥 Team Access
 
-Each teammate runs `envlock keygen` and shares their `el_pub_...` key. Anyone who can already decrypt `env.lock` can manage who else can:
+Each teammate runs `el keygen` and shares their `el_pub_...` key. Anyone who can already decrypt `env.lock` can manage who else can:
 
 ```bash
 el recipient ls                  # list the public keys env.lock is encrypted for
@@ -158,32 +137,40 @@ el recipient add el_pub_...      # authorize a teammate
 el recipient rm el_pub_...       # revoke a teammate
 ```
 
-In a terminal, `ls` marks your own key with `(you)` and shows the active (and any shadowed) key source. When piped, it prints one bare key per line for scripts (deduplicated when using `-r`).
+`add` and `rm` re-encrypt `env.lock` under a fresh key. Commit the result. In a terminal, `ls` marks your own key with `(you)` and shows which key source is active. When piped, it prints one key per line for scripts.
 
-`add` and `rm` decrypt `env.lock` with your key and re-encrypt it under a fresh key for the new recipient list, then you commit the result. A removed key can't decrypt the new `env.lock`, but it can still decrypt older versions in Git history and has already seen the secrets, so rotate them after revoking access.
+A removed key can't decrypt the new `env.lock`, but it can still decrypt older versions in Git history, and that person has already seen the secrets. **Rotate the secrets after revoking access.**
 
-Each `push`, `add`, and `rm` signs `env.lock` with the pusher's X25519 key (`pusher` + per-recipient `pusher_auth` HMAC-SHA256) and verifies it before decrypting. `push`, `pull`, `run`, `add`, and `rm` remember which keys were verified for each `env.lock` (updating when keys are removed). Anyone with write access, including a removed teammate, can still commit a new `env.lock` that adds their own key and signs it with that key, so on a machine that has verified this `env.lock` before:
+### How tampering is caught
 
-- If the signing key is one you haven't verified, `run` refuses to decrypt, and `pull` asks before trusting it (even with `-y`). A new teammate's first push needs this one-time confirmation, so check the key with your team first.
-- If a verified teammate signed it but added unexpected keys, `pull` and `run` warn about them, and `push`, `add`, and `rm` ask before encrypting for them (`-y` / `--force` skips the question).
+- Editing `env.lock` by hand, including its recipient list, makes decryption fail.
+- Every `push`, `add`, and `rm` signs `env.lock` with the pusher's key. Each machine remembers which keys it has verified for each `env.lock`.
+- If `env.lock` is signed by a key you haven't verified, `run` refuses to decrypt it and `pull` asks before trusting it (even with `-y`). A new teammate's first push needs this one-time confirmation, so check their key with your team first.
+- If a verified teammate signed it but added unexpected keys, `pull` and `run` warn you, and `push`, `add`, and `rm` ask before encrypting for those keys (`-y` skips the question).
 - Once a signed `env.lock` has been verified, unsigned ones are rejected.
 
-The very first run on a fresh machine or CI runner still trusts whatever `recipients` `env.lock` lists, so review `recipients` changes in pull requests.
+**What it can't stop:** anyone with write access to the repo, including a removed teammate, can commit a new `env.lock` that adds their own key. Also, the first run on a fresh machine or CI runner trusts whatever recipients `env.lock` lists. So **review every `env.lock` change in pull requests.**
 
-Each `push`, `add`, and `rm` rewrites the whole file, so changes to `env.lock` on two branches can't be merged: Git makes you keep one side, and keeping the side without an `rm` restores the removed key. `pull` and `run` warn about the restored key on any machine that has verified this `env.lock` after the removal, and `push`, `add`, and `rm` ask before encrypting for it again; always pull the latest `env.lock` before running these commands. `rm` also asks before removing your own key.
+### Merge conflicts
 
-To make sure no one can merge an `env.lock` change without approval, give the lock files owners on GitHub (or the equivalent on your Git host) with a `.github/CODEOWNERS` file:
+Each `push`, `add`, and `rm` rewrites the whole file, so `env.lock` changes on two branches can't be merged. Git makes you keep one side. If you keep the side without an `rm`, the removed key comes back. EnvLock warns about it on machines that saw the removal, but to avoid it, always get the latest `env.lock` from Git before running `push`, `add`, or `rm`. `rm` also asks before removing your own key.
+
+### Require approval for `env.lock` changes (GitHub)
+
+Add a `.github/CODEOWNERS` file:
 
 ```
 env.lock      @your-org/secrets-admins
 env.*.lock    @your-org/secrets-admins
 ```
 
-Then protect your default branch with **Require a pull request before merging** and **Require review from Code Owners**. GitHub then blocks merging any change to `env.lock`, including a forged one or a merge that restores a removed key, until one of those owners approves it.
+Then protect your default branch with **Require a pull request before merging** and **Require review from Code Owners**. No change to `env.lock` can then be merged, forged or not, until one of those owners approves it.
 
 ## ⚙️ CI/CD (Zero-Disk)
 
-Store your private key as a CI secret and expose it as `ENVLOCK_KEY`:
+1. Create a key for CI: `el keygen --stdout` prints a keypair without writing any files.
+2. Authorize it: `el recipient add el_pub_...`, then commit `env.lock`.
+3. Store the private key as a CI secret and expose it as `ENVLOCK_KEY`:
 
 ```yaml
 - run: envlock run -- npm test
@@ -191,84 +178,111 @@ Store your private key as a CI secret and expose it as `ENVLOCK_KEY`:
     ENVLOCK_KEY: ${{ secrets.ENVLOCK_KEY }}
 ```
 
-The key itself is never passed on to the command. If no key can be resolved, EnvLock fails immediately instead of waiting for input.
+The key is never passed on to the command. If no key is found, EnvLock fails right away instead of waiting for input.
 
 Exit codes are the command's own, or `125` if EnvLock fails (e.g. no key), `126` if the command can't be executed, and `127` if it isn't found, so CI can tell a secrets failure from a test failure.
 
-## 📁 Multi-Environment Support
+## 📁 Multiple Environments
 
-Work seamlessly with multiple environments using the `-e` / `--env` flag:
+Use `-e` / `--env` to pick an environment:
 
 ```bash
-# Encrypt .env.staging -> env.staging.lock
-el push -e staging
-
-# Decrypt env.staging.lock -> .env.staging
-el pull -e staging
-
-# Production
-el push -e prod
-el pull -e prod
+el push -e staging   # .env.staging -> env.staging.lock
+el pull -e staging   # env.staging.lock -> .env.staging
+el run -e prod -- ./deploy.sh
 ```
 
 ## 🗂️ Monorepos & Subdirectories
 
-Vault commands (`push`, `pull`, `run`, `recipient`) act on the current directory by default. Run `el init` once at the repo root—its `.gitignore` and `.gitattributes` rules cover all subdirectories automatically, and a local `envlock.key` at the repo root works from any subdirectory.
+Commands work on the current directory. Run `el init` once at the repo root. Its rules cover every subdirectory, and a root `envlock.key` is found from any subdirectory.
 
-To cover the whole tree from the repo root, add `-r` / `--recursive` to `push`, `pull`, or `recipient ls|add|rm`:
+To act on the whole tree, add `-r` / `--recursive` to `push`, `pull`, or `recipient ls|add|rm`:
 
 ```bash
-el push -r                       # every .env below here -> its own env.lock next to it
-el pull -r                       # every env.lock below here -> its own .env next to it
+el push -r                       # every .env below here -> its own env.lock
+el pull -r                       # every env.lock below here -> its own .env
 el pull -r -e prod               # every env.prod.lock -> .env.prod
-el recipient add -r el_pub_...   # authorize a teammate across every vault (skips vaults they already have)
+el recipient add -r el_pub_...   # authorize a teammate in every vault
 ```
 
-To target a single subdirectory from the repo root without `cd`, pass `-f` / `--file` with either `.env` or `env.lock` (`-f` cannot be combined with `-e` or `-r`):
+`-r` skips hidden directories (`.git`, `.venv`, ...), `node_modules`, `vendor`, and `__pycache__`. `recipient add -r` / `rm -r` skip vaults that already have (or don't have) the key. If one directory fails, the rest still run and the command exits non-zero.
+
+To target one subdirectory without `cd`, pass `-f` / `--file` with a `.env` or `env.lock` path (it can't be combined with `-e` or `-r`):
 
 ```bash
-el recipient add el_pub_... -f apps/api/env.lock   # authorize in apps/api/env.lock only
-el pull -f apps/api/.env.prod                      # decrypt apps/api/env.prod.lock -> apps/api/.env.prod
-el run -f apps/api/.env -- npm start               # inject only apps/api/env.lock into memory
+el recipient add el_pub_... -f apps/api/env.lock   # only apps/api/env.lock
+el pull -f apps/api/.env.prod                      # apps/api/env.prod.lock -> apps/api/.env.prod
+el run -f apps/api/.env -- npm start               # only apps/api/env.lock
 ```
-
-Hidden directories (`.git`, `.venv`, ...), `node_modules`, `vendor`, and `__pycache__` are skipped by `-r`. Under `recipient add -r` / `rm -r`, vaults where the key is already present (`add`) or absent (`rm`) are skipped; any real failure in one directory is reported while the rest still run, and the command exits non-zero if any failed.
 
 ## 📖 Command Reference
 
-| Command             | Alias                 | Description                                                                                                               |
-| :------------------ | :-------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| `envlock init`      | `el init`             | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)                                          |
-| `envlock keygen`    | `el keygen`           | Generates a Curve25519 X25519 keypair (`-l` / `--local`, `-g` / `--global`, `-o` / `--out`, `--stdout`, `-y` / `--force`) |
-| `envlock push`      | `el push`, `enc`      | Encrypts raw `.env` bytes into `env.lock` for all authorized recipients (`-r`, `-y` / `--force`)                          |
-| `envlock pull`      | `el pull`, `dec`      | Decrypts `env.lock` with uncommitted changes warning/prompt (`-y` / `--force`, `-r`)                                      |
-| `envlock run`       | `el run`              | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                                             |
-| `envlock recipient` | `el recipient`, `rec` | Lists (`ls`), adds (`add <pubkey>`), or removes (`rm <pubkey>`) authorized public keys (`-r`, `-y` / `--force`)           |
-| `envlock version`   | `el version`          | Prints semantic version, commit hash, and target architecture                                                             |
+| Command             | Alias                       | Description                                                                                                               |
+| :------------------ | :-------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `envlock init`      | `el init`                   | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)                                          |
+| `envlock keygen`    | `el keygen`                 | Generates a Curve25519 X25519 keypair (`-l` / `--local`, `-g` / `--global`, `-o` / `--out`, `--stdout`, `-y` / `--force`) |
+| `envlock push`      | `el push`, `enc`, `encrypt` | Encrypts `.env` into `env.lock` for all authorized recipients (`-r`, `-y` / `--force`)                                    |
+| `envlock pull`      | `el pull`, `dec`, `decrypt` | Decrypts `env.lock` into `.env`, asking before overwriting local changes (`-r`, `-y` / `--force`)                         |
+| `envlock run`       | `el run`                    | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                                             |
+| `envlock recipient` | `el recipient`, `rec`       | Lists (`ls`), adds (`add <pubkey>`), or removes (`rm <pubkey>`) authorized public keys (`-r`, `-y` / `--force`)           |
+| `envlock version`   | `el version`, `el -v`       | Prints version, commit hash, and target OS/architecture                                                                   |
 
-Global flags on vault commands: `-e` / `--env <name>`, `-f` / `--file <path>`, and `--key-file <path>` (or `-` for stdin). Shell completion (including `-e` environment names) is available via `envlock completion bash|zsh|fish|powershell`. Set `NO_COLOR=1` for plain, uncolored output.
+Flags on `push`, `pull`, `run`, and `recipient`: `-e` / `--env <name>`, `-f` / `--file <path>`, and `--key-file <path>` (or `-` for stdin).
 
-## 🔒 Security & Verification
+Shell completion (including `-e` environment names): `envlock completion bash|zsh|fish|powershell`. Set `NO_COLOR=1` for plain output.
 
-All official release binaries and archives are signed with **cryptographic build provenance** using Sigstore and GitHub Artifact Attestations.
+## 🔒 Verifying Releases
 
-You can verify the authenticity and integrity of any downloaded binary or release asset using the GitHub CLI:
+All release binaries and archives carry signed build provenance (Sigstore and GitHub Artifact Attestations). Verify one with the GitHub CLI:
 
 ```bash
 gh attestation verify <path-to-binary-or-archive> --repo itskdhere/envlock
 ```
 
-#### Examples:
+For example:
 
 ```bash
-# Verify your installed binary (macOS / Linux)
+# Installed binary (macOS / Linux)
 gh attestation verify $(which envlock) --repo itskdhere/envlock
 
-# Verify Windows binary (PowerShell)
+# Installed binary (Windows PowerShell)
 gh attestation verify (Get-Command envlock.exe).Source --repo itskdhere/envlock
 
-# Verify a downloaded release archive
+# Downloaded release archive
 gh attestation verify envlock_*_linux_amd64.tar.gz --repo itskdhere/envlock
+```
+
+## 🗑️ Uninstall
+
+**macOS & Linux**
+
+```bash
+curl -fsSL https://envlock.itskdhere.com/uninstall | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://envlock.itskdhere.com/uninstall | iex
+```
+
+Or use **Settings > Apps**, or `winget uninstall envlock`.
+
+**Go**
+
+```bash
+rm "$(go env GOPATH)/bin/envlock"   # envlock.exe on Windows
+```
+
+Uninstalling never deletes your keys. The scripts are also available directly: [`uninstall.sh`](https://envlock.itskdhere.com/uninstall.sh), [`uninstall.ps1`](https://envlock.itskdhere.com/uninstall.ps1).
+
+## 🧑‍💻 Building from Source
+
+Requires the Go version in [`go.mod`](go.mod).
+
+```bash
+make build   # bin/envlock and bin/el
+make test    # go test -v ./...
 ```
 
 ## 🎨 Credits
