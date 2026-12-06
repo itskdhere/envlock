@@ -62,7 +62,7 @@ func updateCommand(exePaths, commit, goos string) string {
 	case strings.Contains(p, "/cellar/"):
 		return "brew upgrade envlock"
 	case strings.Contains(p, "/winget/"):
-		return "winget upgrade itskdhere.EnvLock"
+		return "winget upgrade itskdhere.envlock"
 	case commit == "dev":
 		return "go install github.com/itskdhere/envlock@latest"
 	case goos == "windows":

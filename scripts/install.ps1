@@ -13,7 +13,7 @@ Write-Host "Installing EnvLock on Windows..." -ForegroundColor Cyan
 foreach ($Existing in @(Get-Command envlock.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
     $Owner = $null
     if ($Existing.Source -match '\\WinGet\\') {
-        $Owner = "WinGet"; $Update = "winget upgrade itskdhere.EnvLock"
+        $Owner = "WinGet"; $Update = "winget upgrade itskdhere.envlock"
     } elseif ((& $Existing.Source version) -match '\(dev\)') {
         $Owner = "go install"; $Update = "go install github.com/itskdhere/envlock@latest"
     }

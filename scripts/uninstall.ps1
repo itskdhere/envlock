@@ -11,7 +11,7 @@ if ($env:ENVLOCK_INSTALL_DIR) { $Dir = $env:ENVLOCK_INSTALL_DIR }
 if (-not (Test-Path (Join-Path $Dir "envlock.exe")) -and -not (Test-Path $ArpKey)) {
     $Found = (Get-Command envlock.exe -ErrorAction SilentlyContinue).Source
     if ($Found -match '\\WinGet\\') {
-        Write-Error "Error: EnvLock at $Found was installed with WinGet. Remove it with: winget uninstall itskdhere.EnvLock"
+        Write-Error "Error: EnvLock at $Found was installed with WinGet. Remove it with: winget uninstall itskdhere.envlock"
         return
     }
     Write-Error 'Error: EnvLock not found. Set $env:ENVLOCK_INSTALL_DIR to the folder it is installed in.'

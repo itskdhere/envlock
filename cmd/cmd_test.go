@@ -873,7 +873,7 @@ func TestUpdateCommand(t *testing.T) {
 	}{
 		{"/opt/homebrew/bin/envlock\n/opt/homebrew/Cellar/envlock/0.11.0/bin/envlock", "abc1234", "darwin", "brew upgrade envlock"},
 		{"/home/linuxbrew/.linuxbrew/Cellar/envlock/0.11.0/bin/envlock", "abc1234", "linux", "brew upgrade envlock"},
-		{`C:\Users\a\AppData\Local\Microsoft\WinGet\Links\envlock.exe` + "\n" + `C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\itskdhere.EnvLock_Microsoft.Winget.Source_8wekyb3d8bbwe\envlock.exe`, "abc1234", "windows", "winget upgrade itskdhere.EnvLock"},
+		{`C:\Users\a\AppData\Local\Microsoft\WinGet\Links\envlock.exe` + "\n" + `C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\itskdhere.envlock_Microsoft.Winget.Source_8wekyb3d8bbwe\envlock.exe`, "abc1234", "windows", "winget upgrade itskdhere.envlock"},
 		{"/home/a/go/bin/envlock", "dev", "linux", "go install github.com/itskdhere/envlock@latest"},
 		{`C:\Users\a\.envlock\bin\envlock.exe`, "abc1234", "windows", "irm https://envlock.itskdhere.com/install | iex"},
 		{"/usr/local/bin/envlock", "abc1234", "darwin", "curl -fsSL https://envlock.itskdhere.com/install | bash"},
