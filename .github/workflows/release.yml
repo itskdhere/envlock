@@ -106,6 +106,22 @@ jobs:
           cd tap
           git add Formula/envlock.rb
           git diff --cached --quiet && exit 0
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          git -c user.name="itskdhere[bot]" -c user.email="bot@itskdhere.com" \
             commit -m "envlock ${V}"
           git push origin HEAD:main
+
+  winget:
+    name: Publish to WinGet
+    needs: build-and-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Open WinGet pull request
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54
+        with:
+          identifier: itskdhere.envlock
+          installers-regex: '_windows_(amd64|arm64)\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}
+          fork-user: itskdhere-bot
