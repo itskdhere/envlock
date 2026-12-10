@@ -12,12 +12,16 @@
 &nbsp;
 [![Version](https://img.shields.io/github/v/release/itskdhere/envlock?logo=semver&label=Version)](https://github.com/itskdhere/envlock/releases/latest)
 &nbsp;
+[![WinGet](https://img.shields.io/winget/v/itskdhere.envlock?label=WinGet&logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAATKSURBVHgBvVY9iFxVFD7vZzbObLI7QiCFK5l0CtEmEBFXK0khCJZaJGkk2CjYWFmMYLFabaGFYqOtrtgFJMKu7rQJiII27hhIQgjkZzc72X377jk59%2Bfcn%2FdmSLPkMY%2F35t5zz%2FnOd7577sugcX13af4iIK3yax8O88pgDFk2fP%2Fb3e%2Fj4bxlSDg89ODGLwxcYslVNgcO6mxAxIAzs0gjFwfuYQez2Lf7k5iS%2FW%2Bs%2BcX57D8RwI27yIvcCrnEU5ROiiCyicbJmWWZIKRmuGB%2B5fMXuPYFU0SHT396jSHH4Zuf%2FmO0EDSA%2BfApBNcXayH3WvAlqGoaTDV3xTN1RDPgBAItytN1M%2BYaWvAAxneqtO5ga0ezxoxzV%2FhYaRDeja1E9TaCzpluXf7kIipaJdl6vJB0qiSKBxvQAyHzPx4zdjImwYzdlDnxBzTm7TMsOfiQB%2Fpk%2BfWBBYRfhOSD28QjIAnQENTb%2B2QCGNJaIFotEdXA2mKMLnKkfxhKoRdjkkk611pP0RMCa5bBPjOgfD3aDhGCb0wcSwkooTzSi%2FOFwoCsb5S0TIOm2cTGng0NiscXT74Kz515F%2BpqArf%2B%2FAUebI3SzA1%2B9LSHBNMEciJlDI1jvcBQbN%2B5PPZ2c8Tv2q6qDuDES29DMdeDI0ePw9KZ92Cfx2SduVXtfIpWbAztjzTrLmZpDQK9njapaaJie%2B1xsLn5434s73QNgE7RcbYwk9WmaFmEtZtsiybWhYhIA1ZKBTrdUznGAvBQRqulAExiGABBENQ2knFx5kGohBGzTtNKRaNHxNoR%2B1jAWoQadTP7hC6I9m5w1mTA136GqD0oSUJ3StAMYLr%2FwwIMZZAAAGZRCBQAaKEqVadlSzKGBJj%2BodGABIozjDSg5xcHy7B09jyoahduXluDe39dcar2VeD6Iyyceh2eP3uBtybbXf0RHvy30aIc4gQtAypMesEEtNWBghMvvwMFK13fJ1%2B7BNsP9xzmgKB%2FahkGyx%2BYd709l165ALf%2F%2FQ2OFOHwmsa2F6GpSWYzieu%2BX9UcuOdLoK%2FT5z70dgLi9LmPEpvJw22o9mvoPFPYYBgOOHuG2paek2s2pkm47WXeSRk2cv6MuvbrN144%2BkZESA4iGadwQP298QOvdY3HC9Q%2BlY6p7FyOfsIBcZ1KDDucwPbWBmz%2B%2FKV3Ht%2BIIbAwMlr7Ana21s1akO4XAbdlVq4VR9snZB%2Faslb9QreEveubMJoBIl47WluB3f83YKFX8loESdCC0InVJnsLSOmzIPR9iujCiBFdhoVeAY%2Bu%2FwGbnJ1kiglwMnMTDr7Itq3gaM%2BFmHH9zBPqKQISBcAExO8caCVRsgn%2B0wpMxuscvDS1F3%2F%2BgCPlS2FiujKXaf9uNwyK%2BoL%2BhNbZ3eMsR2sIL75xHrq9Y3D18tec%2BTr05zu8k8IJmDSlRn8RLWSjr94iajSH0LanH0y1ItiZVHB358CsefZoB451C87cN5Oo5WKyPmnvQI6BZpdqHMGhtdpMcq6vDtidsztaB86ilkuNwyxlIvIL5osI7%2FNbX3%2F3%2BYNGmgXR1NKIszKHNOg04BGLoXH6JjbOea9%2FzCDGKDvBUBaU67%2BGnIiEMWuPvmnJDkKMd1VoPuT2PlHthEj32dFnjwHyoyxxYbuU3QAAAABJRU5ErkJggg%3D%3D)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/i/itskdhere/envlock)
+&nbsp;
 [![License](https://img.shields.io/github/license/itskdhere/envlock?logo=opensourceinitiative&label=License)](LICENSE)
 
 </div>
 
 Zero-cloud, tamper-evident encryption for your `.env` files.  
 Keep `.env` local and out of Git, and commit an encrypted snapshot (`env.lock`) instead. Each teammate decrypts it with their own key.
+
+📖 **Docs:** [envlock.itskdhere.com/docs](https://envlock.itskdhere.com/docs)
 
 ## 🚀 Key Features
 
@@ -28,15 +32,29 @@ Keep `.env` local and out of Git, and commit an encrypted snapshot (`env.lock`) 
 - **No Keys on the Command Line:** Private keys are never accepted as CLI arguments, so they can't leak into `ps aux` or shell history.
 - **Short Alias:** Use `envlock` or just `el`.
 
-## ⚡ Install / Update
+## ⚡ Install
 
-**macOS & Linux**
+Use one method per machine. To switch, uninstall with the old one first.
+
+**Homebrew (macOS & Linux)**
+
+```bash
+brew install itskdhere/tap/envlock
+```
+
+**WinGet (Windows)**
+
+```powershell
+winget install itskdhere.envlock
+```
+
+**Bash script (macOS & Linux)**
 
 ```bash
 curl -fsSL https://envlock.itskdhere.com/install | bash
 ```
 
-**Windows (PowerShell)**
+**PowerShell script (Windows)**
 
 ```powershell
 irm https://envlock.itskdhere.com/install | iex
@@ -48,17 +66,95 @@ irm https://envlock.itskdhere.com/install | iex
 go install github.com/itskdhere/envlock@latest
 ```
 
-This installs only `envlock`. The `el` alias comes with the install scripts and release archives.
+This installs only `envlock`. The other methods also add the `el` alias.
 
 The scripts are also available directly: [`install.sh`](https://envlock.itskdhere.com/install.sh), [`install.ps1`](https://envlock.itskdhere.com/install.ps1).
 
-To install a specific release or change the install location, set `ENVLOCK_VERSION` (e.g. `v0.11.0`) or `ENVLOCK_INSTALL_DIR`. With the shell installer, put them right before `bash`:
+To install a specific release or change the install location with them, set `ENVLOCK_VERSION` (e.g. `v0.11.0`) or `ENVLOCK_INSTALL_DIR`. With the Bash script, put them right before `bash`:
 
 ```bash
 curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.11.0 bash
 ```
 
-**Update notices:** EnvLock checks GitHub for a new release at most every 6 hours and prints a notice when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
+With the PowerShell script, set them first:
+
+```powershell
+$env:ENVLOCK_VERSION = "v0.11.0"; irm https://envlock.itskdhere.com/install | iex
+```
+
+## 🔄 Update
+
+Update with the same method you installed with.
+
+**Homebrew**
+
+```bash
+brew upgrade envlock
+```
+
+**WinGet**
+
+```powershell
+winget upgrade itskdhere.envlock
+```
+
+**Bash script (macOS & Linux)**
+
+```bash
+curl -fsSL https://envlock.itskdhere.com/install | bash
+```
+
+**PowerShell script (Windows)**
+
+```powershell
+irm https://envlock.itskdhere.com/install | iex
+```
+
+**Go**
+
+```bash
+go install github.com/itskdhere/envlock@latest
+```
+
+**Update notices:** EnvLock checks GitHub for a new release at most every 6 hours and prints a notice, with the update command for the way you installed it, when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
+
+## 🗑️ Uninstall
+
+**Homebrew**
+
+```bash
+brew uninstall envlock
+```
+
+**WinGet**
+
+```powershell
+winget uninstall itskdhere.envlock
+```
+
+**Bash script (macOS & Linux)**
+
+```bash
+curl -fsSL https://envlock.itskdhere.com/uninstall | bash
+```
+
+**PowerShell script (Windows)**
+
+```powershell
+irm https://envlock.itskdhere.com/uninstall | iex
+```
+
+**Settings > Apps (Windows)**
+
+Open **Settings > Apps > Installed apps**, find **EnvLock**, and choose **Uninstall**. This works for WinGet and install script installs.
+
+**Go**
+
+```bash
+rm "$(go env GOPATH)/bin/envlock"   # envlock.exe on Windows
+```
+
+Uninstalling never deletes your keys. The scripts are also available directly: [`uninstall.sh`](https://envlock.itskdhere.com/uninstall.sh), [`uninstall.ps1`](https://envlock.itskdhere.com/uninstall.ps1).
 
 ## 🛠️ Quick Start
 
@@ -252,29 +348,7 @@ gh attestation verify (Get-Command envlock.exe).Source --repo itskdhere/envlock
 gh attestation verify envlock_*_linux_amd64.tar.gz --repo itskdhere/envlock
 ```
 
-## 🗑️ Uninstall
-
-**macOS & Linux**
-
-```bash
-curl -fsSL https://envlock.itskdhere.com/uninstall | bash
-```
-
-**Windows (PowerShell)**
-
-```powershell
-irm https://envlock.itskdhere.com/uninstall | iex
-```
-
-Or use **Settings > Apps**, or `winget uninstall envlock`.
-
-**Go**
-
-```bash
-rm "$(go env GOPATH)/bin/envlock"   # envlock.exe on Windows
-```
-
-Uninstalling never deletes your keys. The scripts are also available directly: [`uninstall.sh`](https://envlock.itskdhere.com/uninstall.sh), [`uninstall.ps1`](https://envlock.itskdhere.com/uninstall.ps1).
+`go install` builds are compiled on your machine, so only binaries from the other install methods can be verified.
 
 ## 🧑‍💻 Building from Source
 
