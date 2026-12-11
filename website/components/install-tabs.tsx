@@ -32,17 +32,6 @@ const homebrew: Method = {
     uninstall: "brew uninstall envlock",
   },
 };
-const winget: Method = {
-  name: "WinGet",
-  icon: (
-    <img src="/winget.png" alt="" width={16} height={16} className="size-4" />
-  ),
-  commands: {
-    install: "winget install itskdhere.envlock",
-    update: "winget upgrade itskdhere.envlock",
-    uninstall: "winget uninstall itskdhere.envlock",
-  },
-};
 const shell: Method = {
   name: "Bash script",
   icon: <GnuBash variant="mono" />,
@@ -98,7 +87,7 @@ const systems = [
     value: "windows",
     name: "Windows",
     icon: <Windows className="[&_path]:fill-current" />,
-    methods: [winget, powershell, goWindows],
+    methods: [powershell, goWindows],
   },
 ];
 

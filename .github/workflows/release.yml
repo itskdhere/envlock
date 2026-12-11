@@ -114,6 +114,7 @@ jobs:
     name: Publish to WinGet
     needs: build-and-release
     runs-on: ubuntu-latest
+    continue-on-error: true
     permissions:
       contents: read
 

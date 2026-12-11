@@ -12,8 +12,6 @@
 &nbsp;
 [![Version](https://img.shields.io/github/v/release/itskdhere/envlock?logo=semver&label=Version)](https://github.com/itskdhere/envlock/releases/latest)
 &nbsp;
-[![WinGet](https://img.shields.io/winget/v/itskdhere.envlock?label=WinGet&logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAATKSURBVHgBvVY9iFxVFD7vZzbObLI7QiCFK5l0CtEmEBFXK0khCJZaJGkk2CjYWFmMYLFabaGFYqOtrtgFJMKu7rQJiII27hhIQgjkZzc72X377jk59%2Bfcn%2FdmSLPkMY%2F35t5zz%2FnOd7577sugcX13af4iIK3yax8O88pgDFk2fP%2Fb3e%2Fj4bxlSDg89ODGLwxcYslVNgcO6mxAxIAzs0gjFwfuYQez2Lf7k5iS%2FW%2Bs%2BcX57D8RwI27yIvcCrnEU5ROiiCyicbJmWWZIKRmuGB%2B5fMXuPYFU0SHT396jSHH4Zuf%2FmO0EDSA%2BfApBNcXayH3WvAlqGoaTDV3xTN1RDPgBAItytN1M%2BYaWvAAxneqtO5ga0ezxoxzV%2FhYaRDeja1E9TaCzpluXf7kIipaJdl6vJB0qiSKBxvQAyHzPx4zdjImwYzdlDnxBzTm7TMsOfiQB%2Fpk%2BfWBBYRfhOSD28QjIAnQENTb%2B2QCGNJaIFotEdXA2mKMLnKkfxhKoRdjkkk611pP0RMCa5bBPjOgfD3aDhGCb0wcSwkooTzSi%2FOFwoCsb5S0TIOm2cTGng0NiscXT74Kz515F%2BpqArf%2B%2FAUebI3SzA1%2B9LSHBNMEciJlDI1jvcBQbN%2B5PPZ2c8Tv2q6qDuDES29DMdeDI0ePw9KZ92Cfx2SduVXtfIpWbAztjzTrLmZpDQK9njapaaJie%2B1xsLn5434s73QNgE7RcbYwk9WmaFmEtZtsiybWhYhIA1ZKBTrdUznGAvBQRqulAExiGABBENQ2knFx5kGohBGzTtNKRaNHxNoR%2B1jAWoQadTP7hC6I9m5w1mTA136GqD0oSUJ3StAMYLr%2FwwIMZZAAAGZRCBQAaKEqVadlSzKGBJj%2BodGABIozjDSg5xcHy7B09jyoahduXluDe39dcar2VeD6Iyyceh2eP3uBtybbXf0RHvy30aIc4gQtAypMesEEtNWBghMvvwMFK13fJ1%2B7BNsP9xzmgKB%2FahkGyx%2BYd709l165ALf%2F%2FQ2OFOHwmsa2F6GpSWYzieu%2BX9UcuOdLoK%2FT5z70dgLi9LmPEpvJw22o9mvoPFPYYBgOOHuG2paek2s2pkm47WXeSRk2cv6MuvbrN144%2BkZESA4iGadwQP298QOvdY3HC9Q%2BlY6p7FyOfsIBcZ1KDDucwPbWBmz%2B%2FKV3Ht%2BIIbAwMlr7Ana21s1akO4XAbdlVq4VR9snZB%2Faslb9QreEveubMJoBIl47WluB3f83YKFX8loESdCC0InVJnsLSOmzIPR9iujCiBFdhoVeAY%2Bu%2FwGbnJ1kiglwMnMTDr7Itq3gaM%2BFmHH9zBPqKQISBcAExO8caCVRsgn%2B0wpMxuscvDS1F3%2F%2BgCPlS2FiujKXaf9uNwyK%2BoL%2BhNbZ3eMsR2sIL75xHrq9Y3D18tec%2BTr05zu8k8IJmDSlRn8RLWSjr94iajSH0LanH0y1ItiZVHB358CsefZoB451C87cN5Oo5WKyPmnvQI6BZpdqHMGhtdpMcq6vDtidsztaB86ilkuNwyxlIvIL5osI7%2FNbX3%2F3%2BYNGmgXR1NKIszKHNOg04BGLoXH6JjbOea9%2FzCDGKDvBUBaU67%2BGnIiEMWuPvmnJDkKMd1VoPuT2PlHthEj32dFnjwHyoyxxYbuU3QAAAABJRU5ErkJggg%3D%3D)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/i/itskdhere/envlock)
-&nbsp;
 [![License](https://img.shields.io/github/license/itskdhere/envlock?logo=opensourceinitiative&label=License)](LICENSE)
 
 </div>
@@ -40,12 +38,6 @@ Use one method per machine. To switch, uninstall with the old one first.
 
 ```bash
 brew install itskdhere/tap/envlock
-```
-
-**WinGet (Windows)**
-
-```powershell
-winget install itskdhere.envlock
 ```
 
 **Bash script (macOS & Linux)**
@@ -92,12 +84,6 @@ Update with the same method you installed with.
 brew upgrade envlock
 ```
 
-**WinGet**
-
-```powershell
-winget upgrade itskdhere.envlock
-```
-
 **Bash script (macOS & Linux)**
 
 ```bash
@@ -126,12 +112,6 @@ go install github.com/itskdhere/envlock@latest
 brew uninstall envlock
 ```
 
-**WinGet**
-
-```powershell
-winget uninstall itskdhere.envlock
-```
-
 **Bash script (macOS & Linux)**
 
 ```bash
@@ -146,7 +126,7 @@ irm https://envlock.itskdhere.com/uninstall | iex
 
 **Settings > Apps (Windows)**
 
-Open **Settings > Apps > Installed apps**, find **EnvLock**, and choose **Uninstall**. This works for WinGet and install script installs.
+Open **Settings > Apps > Installed apps**, find **EnvLock**, and choose **Uninstall**. This works for install script installs.
 
 **Go**
 
