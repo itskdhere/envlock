@@ -51,7 +51,7 @@ jobs:
 
       - name: Update Homebrew formula
         env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           V="${GITHUB_REF_NAME#v}"
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/envlock_${V}"
@@ -106,7 +106,7 @@ jobs:
           cd tap
           git add Formula/envlock.rb
           git diff --cached --quiet && exit 0
-          git -c user.name="itskdhere[bot]" -c user.email="bot@itskdhere.com" \
+          git -c user.name="itskdhere[bot]" -c user.email="365449901+itskdhere-bot@users.noreply.github.com" \
             commit -m "envlock ${V}"
           git push origin HEAD:main
 
@@ -124,5 +124,5 @@ jobs:
         with:
           identifier: itskdhere.envlock
           installers-regex: '_windows_(amd64|arm64)\.zip$'
-          token: ${{ secrets.WINGET_TOKEN }}
+          token: ${{ secrets.BOT_TOKEN }}
           fork-user: itskdhere-bot
