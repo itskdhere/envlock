@@ -1,0 +1,41 @@
+---
+title: Introduction
+icon: Book
+description: Zero-cloud, tamper-evident encryption for your .env files.
+---
+
+EnvLock keeps `.env` local and out of Git. You commit an encrypted snapshot (`env.lock`) instead, and each teammate decrypts it with their own key.
+
+## Key features
+
+- **Zero Cloud & Zero SaaS:** Curve25519 (X25519) key exchange and AES-256-GCM envelope encryption. No accounts, tokens, or servers.
+- **Fast:** Push and pull are near-instant, using Go's hardware-accelerated standard library cryptography.
+- **Byte-for-Byte Fidelity:** Comments, blank lines, section dividers, multiline values, and quoting come back exactly as written.
+- **Tamper-Evident:** Every `env.lock` is signed by whoever pushed it, so hand edits and forged files are caught.
+- **No Keys on the Command Line:** Private keys are never accepted as CLI arguments, so they can't leak into `ps aux` or shell history.
+- **Short Alias:** Use `envlock` or just `el`.
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Installation"
+    href="/docs/installation"
+    description="Homebrew, WinGet, install scripts, or Go."
+  />
+  <Card
+    title="Quick start"
+    href="/docs/quick-start"
+    description="Encrypt your first .env in five commands."
+  />
+  <Card
+    title="Team access"
+    href="/docs/team-access"
+    description="Add and remove teammates, and how tampering is caught."
+  />
+  <Card
+    title="CI/CD"
+    href="/docs/ci-cd"
+    description="Use secrets in CI without writing them to disk."
+  />
+</Cards>

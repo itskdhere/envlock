@@ -1,0 +1,49 @@
+---
+title: Team Access
+icon: Users
+description: Authorize and revoke teammates, and how tampering is caught.
+---
+
+Each teammate runs `el keygen` and shares their `el_pub_...` key. Anyone who can already decrypt `env.lock` can manage who else can:
+
+```bash
+el recipient ls                  # list the public keys env.lock is encrypted for
+el recipient add el_pub_...      # authorize a teammate
+el recipient rm el_pub_...       # revoke a teammate
+```
+
+`add` and `rm` re-encrypt `env.lock` under a fresh key. Commit the result. In a terminal, `ls` marks your own key with `(you)` and shows which key source is active. When piped, it prints one key per line for scripts.
+
+<Callout type="warn" title="Rotate the secrets after revoking access">
+  A removed key can't decrypt the new `env.lock`, but it can still decrypt older
+  versions in Git history, and that person has already seen the secrets.
+</Callout>
+
+## How tampering is caught
+
+- Editing `env.lock` by hand, including its recipient list, makes decryption fail.
+- Every `push`, `add`, and `rm` signs `env.lock` with the pusher's key. Each machine remembers which keys it has verified for each `env.lock`.
+- If `env.lock` is signed by a key you haven't verified, `run` refuses to decrypt it and `pull` asks before trusting it (even with `-y`). A new teammate's first push needs this one-time confirmation, so check their key with your team first.
+- If a verified teammate signed it but added unexpected keys, `pull` and `run` warn you, and `push`, `add`, and `rm` ask before encrypting for those keys (`-y` skips the question).
+- Once a signed `env.lock` has been verified, unsigned ones are rejected.
+
+<Callout type="warn" title="Review every env.lock change in pull requests">
+  Anyone with write access to the repo, including a removed teammate, can commit
+  a new `env.lock` that adds their own key. Also, the first run on a fresh
+  machine or CI runner trusts whatever recipients `env.lock` lists.
+</Callout>
+
+## Merge conflicts
+
+Each `push`, `add`, and `rm` rewrites the whole file, so `env.lock` changes on two branches can't be merged. Git makes you keep one side. If you keep the side without an `rm`, the removed key comes back. EnvLock warns about it on machines that saw the removal, but to avoid it, always get the latest `env.lock` from Git before running `push`, `add`, or `rm`. `rm` also asks before removing your own key.
+
+## Require approval for `env.lock` changes (GitHub)
+
+Add a `.github/CODEOWNERS` file:
+
+```txt title=".github/CODEOWNERS"
+env.lock      @your-org/secrets-admins
+env.*.lock    @your-org/secrets-admins
+```
+
+Then protect your default branch with **Require a pull request before merging** and **Require review from Code Owners**. No change to `env.lock` can then be merged, forged or not, until one of those owners approves it.

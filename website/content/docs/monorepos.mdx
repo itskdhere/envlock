@@ -1,0 +1,30 @@
+---
+title: Monorepos & Subdirectories
+icon: Folders
+description: Work across many vaults in one repository.
+---
+
+Commands work on the current directory. Run `el init` once at the repo root. Its rules cover every subdirectory, and a root `envlock.key` is found from any subdirectory.
+
+## The whole tree
+
+To act on the whole tree, add `-r` / `--recursive` to `push`, `pull`, or `recipient ls|add|rm`:
+
+```bash
+el push -r                       # every .env below here -> its own env.lock
+el pull -r                       # every env.lock below here -> its own .env
+el pull -r -e prod               # every env.prod.lock -> .env.prod
+el recipient add -r el_pub_...   # authorize a teammate in every vault
+```
+
+`-r` skips hidden directories (`.git`, `.venv`, ...), `node_modules`, `vendor`, and `__pycache__`. `recipient add -r` / `rm -r` skip vaults that already have (or don't have) the key. If one directory fails, the rest still run and the command exits non-zero.
+
+## One subdirectory
+
+To target one subdirectory without `cd`, pass `-f` / `--file` with a `.env` or `env.lock` path (it can't be combined with `-e` or `-r`):
+
+```bash
+el recipient add el_pub_... -f apps/api/env.lock   # only apps/api/env.lock
+el pull -f apps/api/.env.prod                      # apps/api/env.prod.lock -> apps/api/.env.prod
+el run -f apps/api/.env -- npm start               # only apps/api/env.lock
+```

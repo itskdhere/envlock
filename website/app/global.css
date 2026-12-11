@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --color-fd-primary: oklch(0.554 0.135 66.442);
+  --color-fd-primary-foreground: hsl(0, 0%, 98%);
+}
+
+.dark {
+  --color-fd-primary: oklch(0.828 0.189 84.429);
+  --color-fd-primary-foreground: hsl(0, 0%, 9%);
+}
+
+@theme {
+  --animate-float: float 2s ease-in-out infinite alternate;
+
+  @keyframes float {
+    to {
+      transform: translateY(-12px);
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-serif: var(--font-geist-serif);
+  --font-mono: var(--font-geist-mono);
+}
+
+h1,
+h2,
+h3,
+.prose :is(h1, h2, h3) {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) p {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}

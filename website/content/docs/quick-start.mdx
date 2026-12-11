@@ -1,0 +1,52 @@
+---
+title: Quick Start
+icon: Rocket
+description: Set up a project, create a key, and encrypt your first .env.
+---
+
+```bash
+el init               # add safety rules to .gitignore and .gitattributes
+el keygen             # create your keypair
+el push               # encrypt .env -> env.lock (commit this file)
+el pull               # decrypt env.lock -> .env
+el run -- npm start   # run a command with secrets in memory, no .env on disk
+```
+
+## `el init`
+
+- Adds rules to `.gitignore`: ignore `.env`, `.env.*`, `*.key`, and `*.pub`, but keep `.env.example`, `env.lock`, and `env.*.lock` tracked.
+- Adds rules to `.gitattributes` that tell Git never to merge lock files line by line.
+- Creates a sample `.env` if neither `.env` nor `env.lock` exists yet.
+
+## `el keygen`
+
+Asks where to save your keypair: in the project (`envlock.key` / `envlock.pub`) or globally (`default.key` / `default.pub`, see [Keys](/docs/keys)). Skip the question with `--local` (`-l`) or `--global` (`-g`).
+
+The private key is readable only by you, on every OS. Share the public key (`el_pub_...`) with your team. In terminals that support OSC 52, it's also copied to your clipboard. EnvLock warns if a local key isn't gitignored, if another key takes precedence over it, or if an existing `env.lock` isn't encrypted for it yet.
+
+## `el push`
+
+Encrypts `.env` into `env.lock`, which is safe to commit.
+
+- The first push encrypts for your key only. Later pushes keep the same recipients and need a key that can decrypt the current `env.lock`.
+- If `env.lock` changed since your last pull or push (say, a teammate pushed), EnvLock lists the variables your push would modify or delete and asks first.
+
+## `el pull`
+
+Restores `.env` exactly as it was pushed. If your local `.env` differs, EnvLock lists which variables were added, modified, or removed locally and asks before overwriting.
+
+Use `-y` / `--force` on `push` or `pull` to skip these questions.
+
+## `el run`
+
+```bash
+el run -- npm start
+el run -e prod -- ./deploy.sh
+```
+
+Decrypts `env.lock` in memory and runs the command with its variables in the environment. No plaintext `.env` is written to disk.
+
+- Vault variables override host variables, unless you pass `--no-override`.
+- Stdin/stdout/stderr, `Ctrl+C`, and the exit code pass straight through.
+- If your local `.env` differs from `env.lock`, EnvLock warns you and uses the vault's values.
+- `$VAR` and `${VAR}` in unquoted and double-quoted values expand from earlier keys, then the host environment. Unknown references are left as-is. Use single quotes, or `\$` inside double quotes, for a literal `$`.

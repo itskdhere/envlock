@@ -1,0 +1,25 @@
+---
+title: Keys
+icon: Key
+description: Where keys live and which one EnvLock uses.
+---
+
+## Global keys
+
+Global keys live in your user config directory:
+
+- **Linux:** `~/.config/envlock/keys/`
+- **macOS:** `~/Library/Application Support/envlock/keys/`
+- **Windows:** `%APPDATA%\envlock\keys\`
+
+## Key lookup order
+
+EnvLock uses the first key it finds, in this order:
+
+1. `--key-file <path>` (or `--key-file -` to read it from stdin)
+2. `ENVLOCK_KEY` (the key itself)
+3. `ENVLOCK_KEY_PATH` (path to a key file)
+4. `envlock.key` in the current directory, then each parent directory up to the Git root
+5. The global `default.key`
+
+`push` and `pull` print which key they used. To use a different one, pass `--key-file` or set `ENVLOCK_KEY_PATH`.

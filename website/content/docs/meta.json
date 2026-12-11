@@ -1,0 +1,18 @@
+{
+  "pages": [
+    "---Getting Started---",
+    "index",
+    "installation",
+    "quick-start",
+    "---Guides---",
+    "keys",
+    "team-access",
+    "ci-cd",
+    "environments",
+    "monorepos",
+    "---Reference---",
+    "commands",
+    "verifying-releases",
+    "building-from-source"
+  ]
+}
