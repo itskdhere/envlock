@@ -97,7 +97,7 @@ function Label({ icon, name }: { icon: ReactNode; name: string }) {
   return (
     <>
       {icon}
-      <span className="max-sm:sr-only">{name}</span>
+      <span>{name}</span>
     </>
   );
 }
@@ -115,7 +115,7 @@ function MethodTabs({
       defaultValue={toValue(methods[0].name)}
       className="my-0 flex-1 rounded-none border-0 max-sm:border-t"
     >
-      <TabsList className="px-6">
+      <TabsList className="px-6 max-sm:gap-2.5 max-sm:px-2.5">
         {methods.map((m) => (
           <TabsTrigger key={m.name} value={toValue(m.name)}>
             <Label icon={m.icon} name={m.name} />
@@ -147,7 +147,7 @@ function OsTabs({ defaultOs, action }: { defaultOs: string; action: Action }) {
       defaultValue={defaultOs}
       className="my-0 sm:flex-row"
     >
-      <TabsList className="px-6 sm:flex-col sm:gap-0 sm:border-e sm:px-0 sm:py-1.5">
+      <TabsList className="px-6 max-sm:gap-2.5 max-sm:px-2.5 sm:flex-col sm:gap-0 sm:border-e sm:px-0 sm:py-1.5">
         {systems.map((s) => (
           <TabsTrigger
             key={s.value}

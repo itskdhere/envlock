@@ -59,7 +59,7 @@ export default function HomePage() {
           draggable={false}
           className="mx-auto size-32 select-none motion-safe:animate-float md:order-last md:size-80"
         />
-        <div className="text-center md:text-start">
+        <div className="min-w-0 text-center md:text-start">
           <a
             target="_blank"
             rel="noreferrer noopener"
