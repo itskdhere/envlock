@@ -34,12 +34,6 @@ Keep `.env` local and out of Git, and commit an encrypted snapshot (`env.lock`) 
 
 Use one method per machine. To switch, uninstall with the old one first.
 
-**Homebrew (macOS & Linux)**
-
-```bash
-brew install itskdhere/tap/envlock
-```
-
 **Bash script (macOS & Linux)**
 
 ```bash
@@ -50,6 +44,12 @@ curl -fsSL https://envlock.itskdhere.com/install | bash
 
 ```powershell
 irm https://envlock.itskdhere.com/install | iex
+```
+
+**Homebrew (macOS & Linux)**
+
+```bash
+brew install itskdhere/tap/envlock
 ```
 
 **Go**
@@ -78,12 +78,6 @@ $env:ENVLOCK_VERSION = "v0.11.0"; irm https://envlock.itskdhere.com/install | ie
 
 Update with the same method you installed with.
 
-**Homebrew**
-
-```bash
-brew upgrade envlock
-```
-
 **Bash script (macOS & Linux)**
 
 ```bash
@@ -96,6 +90,12 @@ curl -fsSL https://envlock.itskdhere.com/install | bash
 irm https://envlock.itskdhere.com/install | iex
 ```
 
+**Homebrew**
+
+```bash
+brew upgrade envlock
+```
+
 **Go**
 
 ```bash
@@ -105,12 +105,6 @@ go install github.com/itskdhere/envlock@latest
 **Update notices:** EnvLock checks GitHub for a new release at most every 6 hours and prints a notice, with the update command for the way you installed it, when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
 
 ## 🗑️ Uninstall
-
-**Homebrew**
-
-```bash
-brew uninstall envlock
-```
 
 **Bash script (macOS & Linux)**
 
@@ -127,6 +121,12 @@ irm https://envlock.itskdhere.com/uninstall | iex
 **Settings > Apps (Windows)**
 
 Open **Settings > Apps > Installed apps**, find **EnvLock**, and choose **Uninstall**. This works for install script installs.
+
+**Homebrew**
+
+```bash
+brew uninstall envlock
+```
 
 **Go**
 

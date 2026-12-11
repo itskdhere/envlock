@@ -75,13 +75,13 @@ const systems = [
     value: "macos",
     name: "macOS",
     icon: <Apple variant="mono" />,
-    methods: [homebrew, shell, go],
+    methods: [shell, homebrew, go],
   },
   {
     value: "linux",
     name: "Linux",
     icon: <Linux variant="mono" />,
-    methods: [homebrew, shell, go],
+    methods: [shell, homebrew, go],
   },
   {
     value: "windows",
