@@ -9,6 +9,7 @@ const config = {
   },
   async rewrites() {
     return [
+      { source: "/docs.md", destination: "/llms.mdx/docs.md" },
       { source: "/docs/:path*.md", destination: "/llms.mdx/docs/:path*.md" },
       { source: "/api/mcp", destination: "/mcp" },
     ];
