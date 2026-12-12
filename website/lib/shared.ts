@@ -1,6 +1,7 @@
 import { createGetUrl } from "fumadocs-core/source";
 
 export const appName = "EnvLock";
+export const siteUrl = "https://envlock.itskdhere.com";
 // ponytail: bumped by hand on release; read the latest GitHub release at build time if this goes stale
 export const appVersion = "v0.11.0";
 

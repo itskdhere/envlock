@@ -4,10 +4,11 @@ import { GeistMono } from "geist/font/mono";
 import type { Metadata } from "next";
 import { Provider } from "@/components/provider";
 import { pickOs } from "@/components/install-tabs";
+import { siteUrl } from "@/lib/shared";
 import "./global.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://envlock.itskdhere.com"),
+  metadataBase: new URL(siteUrl),
   title: { template: "%s | EnvLock", default: "EnvLock" },
   description: "Zero-cloud, tamper-evident encryption for your .env files.",
 };

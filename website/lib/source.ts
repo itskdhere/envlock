@@ -100,6 +100,4 @@ export const docsLlms = llms(source, {
 ${await source
   .getPage(page.slugs, { props: { components: markdownComponents } })!
   .data.getText("processed")}`,
-  renderUrl: (item) =>
-    /^\/.*\.(md|txt)$/.test(item.url) ? `/llms.mdx${item.url}` : item.url,
 });

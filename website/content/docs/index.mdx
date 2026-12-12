@@ -39,3 +39,15 @@ EnvLock keeps `.env` local and out of Git. You commit an encrypted snapshot (`en
     description="Use secrets in CI without writing them to disk."
   />
 </Cards>
+
+## Use with AI agents
+
+- [`/llms.txt`](https://envlock.itskdhere.com/llms.txt): an index of the docs. [`/llms-full.txt`](https://envlock.itskdhere.com/llms-full.txt) has every page in one file.
+- Every docs page is also available as Markdown: add `.md` to its URL (for example [`/docs/keys.md`](https://envlock.itskdhere.com/docs/keys.md)), or request the page with `Accept: text/markdown`.
+- MCP server, to search and read the docs:
+
+```bash
+claude mcp add --transport http envlock-docs https://envlock.itskdhere.com/mcp
+```
+
+Other clients: `{ "mcpServers": { "envlock-docs": { "url": "https://envlock.itskdhere.com/mcp" } } }`

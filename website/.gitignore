@@ -22,5 +22,4 @@ yarn-error.log*
 
 # others
 .env*.local
-.wrangler
 next-env.d.ts
