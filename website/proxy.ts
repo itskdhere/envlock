@@ -53,15 +53,33 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
+    {
+      source: "/",
+      has: [
+        {
+          type: "header",
+          key: "user-agent",
+          value:
+            ".*([Cc][Uu][Rr][Ll]|[Ww][Gg][Ee][Tt]|[Pp][Oo][Ww][Ee][Rr][Ss][Hh][Ee][Ll][Ll]|[Pp][Ww][Ss][Hh]|[Ww][Ii][Nn][Hh][Tt][Tt][Pp]).*",
+        },
+      ],
+    },
     "/install",
     "/uninstall",
     "/install.sh",
     "/install.ps1",
     "/uninstall.sh",
     "/uninstall.ps1",
-    "/docs",
-    "/docs/:path*",
+    {
+      source: "/docs/:path*",
+      has: [
+        {
+          type: "header",
+          key: "accept",
+          value: ".*text/(markdown|x-markdown|plain).*",
+        },
+      ],
+    },
   ],
 };
 
