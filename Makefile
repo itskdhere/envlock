@@ -110,7 +110,7 @@ release: clean
 	rm -rf $(DIST_DIR)/tmp_windows_arm64
 	$(MAKE) winres
 
-	# Install and uninstall scripts, served by the Cloudflare worker from the latest release
+	# Install and uninstall scripts, served by the website (website/proxy.ts) from the latest release
 	cp scripts/install.sh scripts/install.ps1 scripts/uninstall.sh scripts/uninstall.ps1 $(DIST_DIR)/
 
 	# Generate SHA-256 Checksums
