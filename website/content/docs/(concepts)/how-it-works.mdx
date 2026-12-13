@@ -1,0 +1,71 @@
+---
+title: How It Works
+icon: Bulb
+description: The files, the keys, and what each command does.
+---
+
+## The pieces
+
+| Piece                      | What it is                                                                | Commit it?                         |
+| :------------------------- | :------------------------------------------------------------------------ | :--------------------------------- |
+| `.env`                     | Your secrets, in plain text.                                              | No. `el init` makes Git ignore it. |
+| `env.lock`                 | An encrypted copy of `.env`. Some EnvLock messages call it the **vault**. | Yes                                |
+| Private key (`el_sec_...`) | Decrypts `env.lock`. Stays on your machine.                               | Never                              |
+| Public key (`el_pub_...`)  | Lets others give you access. Safe to share.                               | No, just send it to a teammate     |
+
+Each person, and each CI pipeline, should have their own key pair.
+
+## Who can decrypt env.lock
+
+`env.lock` is encrypted for a list of public keys, called **recipients**. Only someone with a matching private key can decrypt it.
+
+- Your first `el push` encrypts it for your key only.
+- `el recipient add` adds a key to the list, and `el recipient rm` removes one.
+- Anyone who can decrypt `env.lock` can change the list.
+
+## What the commands do
+
+- **`el push`** encrypts `.env` into `env.lock` for everyone on the recipient list, and signs it with your key.
+- **`el pull`** decrypts `env.lock` with your private key and writes `.env`.
+- **`el run`** decrypts `env.lock` in memory and starts a command with the secrets as environment variables. No `.env` file is written.
+
+`el push` stores the exact bytes of your `.env`, so `el pull` gives you back the same file, with the same comments, blank lines, order, and quoting.
+
+## Under the hood
+
+For the curious, this is what happens on each `el push`:
+
+1. EnvLock makes a new random 256-bit key and encrypts your whole `.env` with it, using AES-256-GCM.
+2. For each recipient, it locks a copy of that random key with the recipient's public key (X25519 key exchange, HKDF-SHA256, and AES-256-GCM). Each person can unlock only their own copy.
+3. It signs the result with your private key, so everyone else can check who pushed it and that nothing was changed afterwards.
+
+Every push uses a new random key, so once you remove someone and re-encrypt, their key can't open the new `env.lock`.
+
+`env.lock` is a plain JSON file, so you can read changes to it in a diff:
+
+```json title="env.lock"
+{
+  "version": 1,
+  "cipher": "AES-256-GCM",
+  "iv": "9c1d...",
+  "ciphertext": "5be0...",
+  "pusher": "el_pub_3f9a...",
+  "recipients": [
+    {
+      "pubkey": "el_pub_3f9a...",
+      "ephemeral_pubkey": "el_pub_8c21...",
+      "wrapped_dek": "a47e...",
+      "pusher_auth": "d2b9..."
+    }
+  ]
+}
+```
+
+- `pusher` is the public key of whoever pushed last.
+- Each `pubkey` under `recipients` belongs to someone who can decrypt the file. A new `pubkey` in a pull request means someone is getting access.
+
+The recipient list is tied to the encrypted data, so editing it by hand makes decryption fail. See [Security](/docs/security) for how tampering is caught.
+
+## No servers
+
+EnvLock never sends your secrets or keys anywhere. All encryption happens on your machine, and `env.lock` travels through your own Git repository. The only network request EnvLock makes is an [update check](/docs/installation#update-notices), which you can turn off.

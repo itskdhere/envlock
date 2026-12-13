@@ -1,0 +1,42 @@
+---
+title: Multiple Environments
+icon: Stack2
+description: Keep separate secrets for development, staging, production, and more.
+---
+
+You can keep a separate set of secrets for each environment. Add `-e <name>` (or `--env <name>`) to any command:
+
+| Command                         | Reads              | Writes             |
+| :------------------------------ | :----------------- | :----------------- |
+| `el push -e staging`            | `.env.staging`     | `env.staging.lock` |
+| `el pull -e staging`            | `env.staging.lock` | `.env.staging`     |
+| `el run -e prod -- ./deploy.sh` | `env.prod.lock`    | nothing            |
+
+Without `-e`, EnvLock uses `.env` and `env.lock`.
+
+## Add an environment
+
+```bash
+el init -e prod   # creates a sample .env.prod if it doesn't exist
+# put your production secrets in .env.prod
+el push -e prod   # creates env.prod.lock, encrypted for your key only
+git add env.prod.lock
+```
+
+`el init` already makes Git ignore every `.env.*` file and track every `env.*.lock` file.
+
+## Give different people different access
+
+Each lock file has its own recipient list. So you can give everyone the development secrets, but only a few people the production ones:
+
+```bash
+el recipient add el_pub_...           # env.lock (development)
+el recipient add -e prod el_pub_...   # env.prod.lock only
+```
+
+The same goes for CI: give your production deploy pipeline its own key that only `env.prod.lock` is encrypted for.
+
+## Tips
+
+- With [shell completion](/docs/commands/completion) set up, press Tab after `-e` to complete environment names.
+- Commit a `.env.example` file with placeholder values to show which variables your app needs. `el init` makes sure Git still tracks it.

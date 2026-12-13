@@ -1,0 +1,51 @@
+---
+title: Introduction
+icon: Book
+description: Keep your .env files out of Git, and share them safely with your team.
+---
+
+EnvLock lets you keep your secrets in Git without exposing them.
+
+Your `.env` file stays on your machine and is never committed. EnvLock encrypts it into a file called `env.lock`, and you commit that instead. Every teammate has their own key, and only the people you add can decrypt `env.lock`.
+
+```bash
+el push   # encrypt .env into env.lock, then commit env.lock
+el pull   # decrypt env.lock back into .env, after a git pull
+```
+
+There's no server, no account, and no shared password. Everything happens on your machine and in your Git repository.
+
+## Why EnvLock
+
+- **No cloud, no accounts.** There's nothing to sign up for and nothing to host. Your secrets live in your own repository, encrypted.
+- **One key per person.** Nobody passes a shared password around. You give or take away access with one command.
+- **Exact copies.** Comments, blank lines, quotes, and multiline values come back exactly as you wrote them.
+- **Catches tampering.** Every `env.lock` is signed by the person who pushed it, so hand edits and forged files are caught.
+- **Secrets can stay off disk.** `el run` starts your app with the secrets in memory only, which is ideal for CI.
+- **Keys stay off the command line.** EnvLock never takes a private key as an argument, so it can't end up in your shell history.
+- **Short alias.** Type `envlock`, or just `el`.
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Installation"
+    href="/docs/installation"
+    description="Install EnvLock on macOS, Linux, or Windows."
+  />
+  <Card
+    title="Quick Start"
+    href="/docs/quick-start"
+    description="Encrypt your first .env, or join a project that already uses EnvLock."
+  />
+  <Card
+    title="How It Works"
+    href="/docs/how-it-works"
+    description="The files, the keys, and what each command does."
+  />
+  <Card
+    title="Team Access"
+    href="/docs/team-access"
+    description="Give teammates access, and take it away."
+  />
+</Cards>

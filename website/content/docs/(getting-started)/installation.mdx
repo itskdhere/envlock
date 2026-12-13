@@ -1,0 +1,105 @@
+---
+title: Installation
+icon: Download
+description: Install, update, verify, and uninstall EnvLock.
+---
+
+EnvLock is a single program for macOS, Linux, and Windows, on both x64 and ARM64. It installs as `envlock`, with `el` as a short alias.
+
+<Callout>
+  Use one install method per machine. To switch methods, first uninstall with
+  the old one.
+</Callout>
+
+## Install
+
+<InstallTabs />
+
+Check that it works:
+
+```bash
+el version
+```
+
+`go install` installs only `envlock`, without the `el` alias.
+
+### What the install scripts do
+
+- They download the right release for your system from GitHub and check its SHA-256 checksum before installing.
+- **Bash script:** installs to `/usr/local/bin`, using `sudo` if needed. Without `sudo`, it installs to `~/.local/bin`.
+- **PowerShell script:** installs to `%USERPROFILE%\.envlock\bin` and adds that folder to your PATH. Open a new terminal afterwards so it sees the change.
+- If EnvLock is already installed with Homebrew or `go install`, the scripts stop and show you how to update that copy instead.
+
+You can read the scripts before running them: [`install.sh`](/install.sh), [`install.ps1`](/install.ps1). To check that a binary really came from the official release, see [Verify a release](#verify-a-release).
+
+### Install a specific version or location
+
+Set `ENVLOCK_VERSION` to install a specific release (for example `v0.11.0`), or `ENVLOCK_INSTALL_DIR` to choose the install folder.
+
+With the Bash script, put them right before `bash`:
+
+```bash
+curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.11.0 bash
+```
+
+With the PowerShell script, set them first:
+
+```powershell
+$env:ENVLOCK_VERSION = "v0.11.0"; irm https://envlock.itskdhere.com/install | iex
+```
+
+### Build from source
+
+You need Git, `make`, and [Go](https://go.dev/dl/) (the version listed in [`go.mod`](https://github.com/itskdhere/envlock/blob/main/go.mod)).
+
+```bash
+git clone https://github.com/itskdhere/envlock.git
+cd envlock
+make build   # builds bin/envlock and bin/el
+make test    # runs all tests
+```
+
+Without `make`, `go build .` builds `envlock` in the current folder.
+
+## Update
+
+Update with the same method you installed with.
+
+<InstallTabs action="update" />
+
+The update scripts are the install scripts under another name: [`update.sh`](/update.sh), [`update.ps1`](/update.ps1).
+
+### Update notices
+
+When a new version is out, EnvLock prints a short notice with the update command for the way you installed it.
+
+To know about new versions, EnvLock asks GitHub for the latest release number, at most once every 6 hours. That is the only network request EnvLock ever makes, and it never includes your secrets, keys, or project details. It's skipped in CI and when the output isn't going to a terminal. To turn it off, set `ENVLOCK_NO_UPDATE_CHECK=1`.
+
+## Uninstall
+
+<InstallTabs action="uninstall" />
+
+On Windows, you can also open **Settings > Apps > Installed apps**, find **EnvLock**, and choose **Uninstall**. This works if you installed with the PowerShell script.
+
+If the Bash uninstall script can't find EnvLock, set `ENVLOCK_INSTALL_DIR` to the folder it's installed in.
+
+Uninstalling never deletes your keys. The uninstall scripts: [`uninstall.sh`](/uninstall.sh), [`uninstall.ps1`](/uninstall.ps1).
+
+## Verify a release
+
+Every release binary and archive is built by GitHub Actions in the [EnvLock repository](https://github.com/itskdhere/envlock), and comes with a signed record of how it was built (build provenance, from Sigstore and GitHub Artifact Attestations). Check it with the [GitHub CLI](https://cli.github.com):
+
+```bash
+# Installed binary (macOS / Linux)
+gh attestation verify $(which envlock) --repo itskdhere/envlock
+
+# Installed binary (Windows PowerShell)
+gh attestation verify (Get-Command envlock.exe).Source --repo itskdhere/envlock
+
+# Downloaded release archive
+gh attestation verify envlock_*_linux_amd64.tar.gz --repo itskdhere/envlock
+```
+
+If the check passes, the file was built from the EnvLock repository by its release workflow, and hasn't been changed since.
+
+Binaries from `go install` or built from source are built on your own machine, so they can't be checked this way.

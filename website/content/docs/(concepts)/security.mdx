@@ -1,0 +1,50 @@
+---
+title: Security
+icon: ShieldLock
+description: What EnvLock protects against, what it can't, and how to stay safe.
+---
+
+## What EnvLock protects
+
+- **Secrets in Git are encrypted.** Only the people on `env.lock`'s recipient list can read them. Anyone else who gets a copy of your repository sees only encrypted data.
+- **Private keys and `.env` files are readable only by you.** EnvLock saves them with owner-only permissions, on every OS.
+- **Keys never go on the command line.** EnvLock never accepts a private key as an argument, so it can't leak into your shell history or the process list.
+- **`el run` keeps secrets off disk.** It decrypts in memory and doesn't pass your EnvLock key on to the command it runs.
+- **Errors don't show secrets.** If a line in `.env` can't be read, the error shows the line number, never the content.
+
+## How tampering is caught
+
+- **Hand edits break decryption.** Changing anything in `env.lock`, including its recipient list, makes decryption fail.
+- **Every change is signed.** `el push`, `el recipient add`, and `el recipient rm` sign `env.lock` with the key of whoever ran them. A file with a missing or forged signature is rejected.
+- **Your machine remembers who has access.** For each `env.lock`, EnvLock remembers the recipient keys it has seen. When that list changes:
+  - If `env.lock` was signed by a key your machine hasn't seen before, `el pull` asks whether to trust it (even with `-y`), and `el run` refuses to run. This also happens, once, the first time a new teammate pushes.
+  - If it was signed by a known teammate but lists new keys, `el pull` and `el run` warn you, and `el push` and `el recipient add` or `rm` ask before encrypting for those keys.
+- **No going back to unsigned files.** Once your machine has seen a signed `env.lock`, it rejects unsigned ones. Files made by older EnvLock versions are unsigned; running `el push` signs them.
+
+## What EnvLock can't stop
+
+- **Anyone who can push to your repository can replace `env.lock`.** That includes a teammate you removed. Machines that already know the recipient list will flag the change, as described above. But a machine that sees this `env.lock` for the first time (a new laptop, a fresh clone in a new folder, or a CI runner) trusts whatever recipients it lists.
+- **Removed teammates keep what they've seen.** A removed key can still decrypt older versions of `env.lock` in Git history.
+- **Anyone with access can give others access.** Every recipient can add or remove keys.
+- **A decrypted `.env` is plain text.** Any program running as your user can read it.
+
+## Best practices
+
+1. **Review every `env.lock` change in pull requests.** Look at the `pubkey` lines: a new one means someone is getting access. Make sure you know whose key it is.
+2. **Require approval** for `env.lock` changes ([see below](#require-approval-for-changes)).
+3. **Rotate secrets after removing someone.** See [Team Access](/docs/team-access#remove-a-teammate).
+4. **Use one key per person, per machine, and per CI pipeline,** so you can remove one without affecting the others.
+5. **Back up your private key** in a password manager.
+6. **Prefer `el run` over `el pull`** on shared machines and in CI.
+7. **Verify your EnvLock binary.** See [Verifying Releases](/docs/installation#verify-a-release).
+
+## Require approval for changes
+
+On GitHub, you can block any change to `env.lock` until a trusted person approves it. Add a `.github/CODEOWNERS` file:
+
+```txt title=".github/CODEOWNERS"
+env.lock      @your-org/secrets-admins
+env.*.lock    @your-org/secrets-admins
+```
+
+Then protect your default branch with **Require a pull request before merging** and **Require review from Code Owners**. No change to `env.lock`, forged or not, can be merged until one of those owners approves it.

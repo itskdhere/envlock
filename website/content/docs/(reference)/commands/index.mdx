@@ -1,0 +1,45 @@
+---
+title: Commands
+icon: Terminal2
+description: Every EnvLock command, and the flags they share.
+---
+
+Every command works as `envlock <command>` or `el <command>`. Run `el --help` or `el <command> --help` to see help in your terminal.
+
+| Command                                      | Aliases                 | What it does                              |
+| :------------------------------------------- | :---------------------- | :---------------------------------------- |
+| [`el init`](/docs/commands/init)             |                         | Sets up a project for EnvLock             |
+| [`el keygen`](/docs/commands/keygen)         |                         | Creates a key pair                        |
+| [`el push`](/docs/commands/push)             | `enc`, `encrypt`        | Encrypts `.env` into `env.lock`           |
+| [`el pull`](/docs/commands/pull)             | `dec`, `decrypt`        | Decrypts `env.lock` into `.env`           |
+| [`el run`](/docs/commands/run)               |                         | Runs a command with the secrets in memory |
+| [`el recipient`](/docs/commands/recipient)   | `rec`                   | Lists, adds, or removes who has access    |
+| [`el version`](/docs/commands/version)       | `el -v`, `el --version` | Prints the version                        |
+| [`el completion`](/docs/commands/completion) |                         | Prints a shell completion script          |
+
+## Shared flags
+
+These flags work with every command that reads `.env` or `env.lock`:
+
+| Flag                  | What it does                                                                                                 |
+| :-------------------- | :----------------------------------------------------------------------------------------------------------- |
+| `-e`, `--env <name>`  | Use `.env.<name>` and `env.<name>.lock`. See [Multiple Environments](/docs/environments).                    |
+| `-f`, `--file <path>` | Use a specific `.env` or lock file, possibly in another folder. See [below](#pointing-at-a-specific-file).   |
+| `--key-file <path>`   | Use this private key file, or `-` to read the key from stdin. See [Keys](/docs/keys#which-key-envlock-uses). |
+| `-h`, `--help`        | Show help.                                                                                                   |
+
+`-e` and `-f` can't be used together.
+
+## Pointing at a specific file
+
+With `-f`, you name one file and EnvLock works out the other:
+
+| You pass                           | `.env` file   | Lock file          |
+| :--------------------------------- | :------------ | :----------------- |
+| `.env` or `env.lock`               | `.env`        | `env.lock`         |
+| `.env.prod` or `env.prod.lock`     | `.env.prod`   | `env.prod.lock`    |
+| any other name, like `secrets.env` | `secrets.env` | `secrets.env.lock` |
+
+The path can include folders, like `-f apps/api/.env`. See [Monorepos](/docs/monorepos).
+
+`el init` only makes Git ignore `.env` and `.env.*` files. If you use another name, add it to `.gitignore` yourself.

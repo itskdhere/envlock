@@ -1,0 +1,79 @@
+---
+title: el run
+description: Run a command with your secrets in memory.
+---
+
+Runs a command with the secrets from `env.lock` as environment variables. Nothing is written to disk.
+
+## Usage
+
+```bash
+el run [flags] -- <command> [args...]
+```
+
+Everything after `--` is your command. EnvLock's own flags go before it.
+
+## What it does
+
+- Secrets from `env.lock` replace variables with the same name in your shell. Use `--no-override` to keep your shell's values instead.
+- Input, output, `Ctrl+C`, and the exit code all pass through to your command.
+- If your local `.env` is different from `env.lock`, EnvLock warns you and uses the values in `env.lock`.
+- `ENVLOCK_KEY` and `ENVLOCK_KEY_PATH` are removed from the environment, so your command never sees your key.
+- If `env.lock` was signed by a key your machine hasn't seen, `el run` refuses to run. Run `el pull` once to check it and trust it.
+
+## Flags
+
+| Flag                  | What it does                                                                                  |
+| :-------------------- | :-------------------------------------------------------------------------------------------- |
+| `-e`, `--env <name>`  | Use `env.<name>.lock`.                                                                        |
+| `-f`, `--file <path>` | Use this file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
+| `--key-file <path>`   | Use this private key, or `-` to read it from stdin.                                           |
+| `--no-override`       | Variables already set in your shell win over `env.lock`.                                      |
+
+## Examples
+
+```bash
+el run -- npm start
+el run -e prod -- ./deploy.sh
+el run --no-override -- node server.js
+```
+
+## Exit codes
+
+`el run` exits with your command's own exit code, or one of these:
+
+| Code  | Meaning                                           |
+| :---- | :------------------------------------------------ |
+| `125` | EnvLock itself failed (for example, no key found) |
+| `126` | The command was found but couldn't be started     |
+| `127` | The command wasn't found                          |
+
+This lets CI tell a secrets problem apart from a failing test.
+
+## How el run reads .env
+
+`el push` and `el pull` copy your file byte for byte. `el run` has to read each variable, and it understands the usual `.env` syntax:
+
+```bash title=".env"
+# Comments and blank lines are skipped
+PORT=8080
+export APP_ENV=production   # "export" is optional, and this comment is skipped
+
+# Double quotes: escapes (\n \t \" \\ \$) and variables work
+DB_USER=app
+DATABASE_URL="postgres://${DB_USER}@localhost/app"
+GREETING="Hello\nWorld"
+
+# Single quotes (or backticks): taken exactly as written
+PASSWORD='p@ss$word#1'
+
+# Quoted values can span several lines
+CERT="-----BEGIN CERTIFICATE-----
+...
+-----END CERTIFICATE-----"
+```
+
+- `$VAR` and `${VAR}` work in unquoted and double-quoted values. They use variables defined earlier in the file first, then your shell's environment. Unknown names are left as they are.
+- For a literal `$`, use single quotes, or `\$` inside double quotes.
+- In an unquoted value, `#` starts a comment only after a space or tab, so `KEY=abc#123` keeps the `#`.
+- If a line can't be read, the error shows its line number but never its content.

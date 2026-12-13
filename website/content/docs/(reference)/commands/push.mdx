@@ -1,0 +1,40 @@
+---
+title: el push
+description: Encrypt .env into env.lock.
+---
+
+Encrypts `.env` into `env.lock`, which you then commit.
+
+## Usage
+
+```bash
+el push [flags]
+```
+
+Aliases: `el enc`, `el encrypt`.
+
+## What it does
+
+- **First push:** encrypts for your key only.
+- **Later pushes:** keep the same recipients. Your key must be able to decrypt the current `env.lock`.
+- **Protects your teammates' changes:** if `env.lock` changed since your last pull or push on this machine, EnvLock lists the variables your push would change or delete, and asks before going on.
+- **Asks about new keys:** if `env.lock` lists keys your machine hasn't seen, EnvLock asks before encrypting for them. See [Security](/docs/security#how-tampering-is-caught).
+- **Signs the file** with your key, so teammates can check who pushed it.
+
+## Flags
+
+| Flag                  | What it does                                                                                   |
+| :-------------------- | :--------------------------------------------------------------------------------------------- |
+| `-e`, `--env <name>`  | Push `.env.<name>` into `env.<name>.lock`.                                                     |
+| `-f`, `--file <path>` | Push this file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
+| `--key-file <path>`   | Use this private key, or `-` to read it from stdin.                                            |
+| `-r`, `--recursive`   | Push every `.env` in this folder and below. See [Monorepos](/docs/monorepos).                  |
+| `-y`, `--force`       | Push without asking.                                                                           |
+
+## Examples
+
+```bash
+el push           # .env -> env.lock
+el push -e prod   # .env.prod -> env.prod.lock
+el push -r        # every .env in this folder and below
+```

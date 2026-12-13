@@ -1,0 +1,42 @@
+---
+title: el keygen
+description: Create a key pair.
+---
+
+Creates a key pair: a private key (`el_sec_...`) that stays on your machine, and a public key (`el_pub_...`) you can share. See [Keys](/docs/keys).
+
+## Usage
+
+```bash
+el keygen [flags]
+```
+
+Without `--local`, `--global`, `--out`, or `--stdout`, it asks where to save the keys.
+
+## What it does
+
+- Saves the private key so only your user account can read it.
+- Prints your public key, and copies it to your clipboard if your terminal supports it.
+- Won't overwrite existing key files unless you add `--force`.
+- Warns you if:
+  - the new local key isn't ignored by Git,
+  - another key will be used instead of the new one (see [Which key EnvLock uses](/docs/keys#which-key-envlock-uses)), or
+  - `env.lock` already exists but isn't encrypted for the new key. It then prints the command a teammate can run to give you access.
+
+## Flags
+
+| Flag                | What it does                                                                                  |
+| :------------------ | :-------------------------------------------------------------------------------------------- |
+| `-l`, `--local`     | Save `envlock.key` and `envlock.pub` in the current folder.                                   |
+| `-g`, `--global`    | Save `default.key` and `default.pub` in your [global key folder](/docs/keys#local-or-global). |
+| `-o`, `--out <dir>` | Save `envlock.key` and `envlock.pub` in this folder.                                          |
+| `--stdout`          | Print `PRIVATE_KEY=...` and `PUBLIC_KEY=...` instead of saving files.                         |
+| `-y`, `--force`     | Replace existing key files. The old private key is lost.                                      |
+
+## Examples
+
+```bash
+el keygen            # asks where to save the keys
+el keygen --global   # saves them in your user config folder
+el keygen --stdout   # prints the keys and saves nothing, for CI
+```

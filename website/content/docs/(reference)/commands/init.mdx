@@ -1,0 +1,32 @@
+---
+title: el init
+description: Set up a project for EnvLock.
+---
+
+Sets up the current folder for EnvLock. It's safe to run more than once: it only adds what's missing, and never removes anything.
+
+## Usage
+
+```bash
+el init [flags]
+```
+
+## What it does
+
+- Updates `.gitignore` so Git ignores `.env`, `.env.*`, `*.key`, and `*.pub`, but still tracks `.env.example`, `env.lock`, and `env.*.lock`.
+- Updates `.gitattributes` so Git never merges lock files line by line. See [Merge conflicts](/docs/team-access#merge-conflicts).
+- Creates a sample `.env` if neither `.env` nor `env.lock` exists.
+
+## Flags
+
+| Flag                  | What it does                                     |
+| :-------------------- | :----------------------------------------------- |
+| `-e`, `--env <name>`  | Create a sample `.env.<name>` instead of `.env`. |
+| `-f`, `--file <path>` | Create the sample file at this path.             |
+
+## Examples
+
+```bash
+el init           # set up the project, and create a sample .env if needed
+el init -e prod   # set up the project, and create a sample .env.prod if needed
+```

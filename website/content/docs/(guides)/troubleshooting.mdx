@@ -1,0 +1,162 @@
+---
+title: Troubleshooting
+icon: Lifebuoy
+description: Common errors and warnings, and how to fix them.
+---
+
+## Command not found after installing
+
+- **Windows:** open a new terminal. The installer added EnvLock to your PATH, but terminals that were already open don't see the change.
+- **macOS and Linux:** if the installer said to add a folder to your PATH, add the line it printed to your shell profile (like `~/.bashrc` or `~/.zshrc`), then open a new terminal.
+- **go install:** it puts `envlock` in `$(go env GOPATH)/bin`, which must be on your PATH. It doesn't create the `el` alias.
+
+## No private key found
+
+```txt
+No Private Key Found
+Could not locate a private identity key.
+```
+
+EnvLock couldn't find a private key in any of the [places it looks](/docs/keys#which-key-envlock-uses).
+
+- **New to the project?** Run `el keygen`, then follow [Join an existing project](/docs/quick-start#join-an-existing-project).
+- **Have a key somewhere else?** Point to it with `--key-file <path>` or `ENVLOCK_KEY_PATH`.
+- **In CI?** Check that the `ENVLOCK_KEY` secret exists and is passed to the step that runs EnvLock.
+
+## Your key isn't authorized
+
+```txt
+Authorization Failed
+Your public key is not authorized in env.lock.
+```
+
+Your key isn't on `env.lock`'s recipient list yet.
+
+- Send your public key to a teammate who has access. They run the `el recipient add ...` command that EnvLock printed, then commit and push. You run `git pull` and `el pull`.
+- If EnvLock says **another key on this machine IS authorized**, EnvLock is picking up the wrong key, for example a new local `envlock.key` instead of your global key. Run the command it suggests to use the right key, or to give the new key access.
+
+## No .env file
+
+```txt
+File Not Found
+Local environment file (.env) was not found.
+```
+
+`el push` needs a `.env` file to encrypt.
+
+- Starting from scratch? `el init` creates a sample `.env`.
+- The project already has an `env.lock`? Run `el pull` to create `.env` from it.
+- Using `-e` or `-f`? Check the name: `el push -e prod` reads `.env.prod`.
+
+## No env.lock file
+
+```txt
+failed to read vault env.lock: ...
+```
+
+There's no `env.lock` in this folder. Check that you're in the right folder and have run `git pull`. If the project doesn't use EnvLock yet, create one with `el push`.
+
+## Signed by a key you haven't verified
+
+```txt
+env.lock was signed by el_pub_1a2b3c4d...9e8f7a6b, a key you haven't verified. Trust it?
+```
+
+Someone whose key your machine hasn't seen before pushed this `env.lock`. Usually that's a new teammate pushing for the first time. It could also be someone who gave themselves access without permission.
+
+1. See who changed it: `git log -p env.lock`.
+2. Check with your team that the key belongs to a teammate.
+3. If it does, run `el pull` and answer `y`. If not, answer `n`, restore an earlier `env.lock` from Git, and tell your team.
+
+`el run` refuses to run until you've trusted the key with `el pull`.
+
+## New keys you haven't seen
+
+```txt
+env.lock is also encrypted for key(s) you haven't encrypted it for before
+```
+
+A teammate gave one or more new keys access since you last pushed. On `el pull` and `el run`, this is only a warning. On `el push` and `el recipient add` or `rm`, EnvLock asks "Encrypt for them too?".
+
+Check with your team that the new keys are expected. If they are, answer `y`. If not, answer `n` and find out who added them with `git log -p env.lock`.
+
+## Your push would overwrite a teammate's changes
+
+```txt
+env.lock changed since your last pull/push; pushing .env would overwrite vault changes
+```
+
+A teammate pushed changes that your `.env` doesn't have. EnvLock lists the variables your push would change (`~`) or delete (`-`).
+
+Answer `n`, then get their changes first: save your own edits somewhere, run `el pull`, apply your edits again, and run `el push`.
+
+If the message says `has not been synced on this machine` instead, you haven't pulled this `env.lock` on this machine yet. The fix is the same.
+
+## Your pull would overwrite local changes
+
+```txt
+Local .env has changes differing from env.lock
+```
+
+Your `.env` has changes that aren't in `env.lock`. EnvLock lists the variables you added (`+`) or changed (`~`), and those missing from your `.env` (`-`).
+
+- To keep your changes, answer `n` and run `el push` first.
+- To throw them away, answer `y`.
+
+## env.lock was modified or tampered with
+
+Any of these errors means `env.lock` isn't a file EnvLock wrote:
+
+```txt
+env.lock was modified or corrupted after it was written
+env.lock failed pusher signature verification (may have been forged or tampered with)
+env.lock pusher (el_pub_...) is not an authorized recipient
+env.lock has no pusher signature (a signed vault was previously verified; possible downgrade or tampering)
+corrupt vault envelope: invalid JSON
+```
+
+It might be a hand edit, a bad merge, or a forged file. Find the last good version with `git log -p env.lock`, restore it with `git checkout <commit> -- env.lock`, and tell your team if you didn't expect the change.
+
+## Unsigned env.lock
+
+```txt
+env.lock is unsigned (legacy format); run 'el push' to sign it
+```
+
+An older version of EnvLock made this file. Run `el push` once, then commit `env.lock`.
+
+## Key file already exists
+
+```txt
+key file "envlock.key" already exists. Use --force / -y to overwrite
+```
+
+You already have a key there, so you probably don't need a new one. Your public key is in the `.pub` file next to it. Only use `--force` if you really want to replace the key: the old private key is gone for good, along with any access that only it had.
+
+## Key isn't ignored by Git
+
+```txt
+envlock.key is not gitignored. Run 'envlock init' before committing, or use --global
+```
+
+Your new local key could be committed by accident. Run `el init` to add the `.gitignore` rules, or use a [global key](/docs/keys#local-or-global) instead.
+
+## Can't remove the last key
+
+```txt
+refusing to remove the last recipient: nobody could decrypt the vault
+```
+
+`env.lock` must keep at least one key. Add the new key first, then remove the old one.
+
+## .env errors in el run
+
+```txt
+failed to parse decrypted env.lock: line 12: expected KEY=VALUE
+```
+
+`el run` couldn't read a line of your `.env`. The error gives the line number but never its content, so secrets don't end up in logs. Fix that line in `.env`, then run `el push`. See [How el run reads .env](/docs/commands/run#how-el-run-reads-env).
+
+## Merge conflict in env.lock
+
+See [Merge conflicts](/docs/team-access#merge-conflicts).

@@ -1,0 +1,91 @@
+---
+title: Team Access
+icon: Users
+description: Give teammates access to your secrets, and take it away.
+---
+
+Access is controlled by `env.lock`'s **recipient list**: the public keys it is encrypted for. Anyone who can already decrypt `env.lock` can add or remove keys.
+
+## Give a teammate access
+
+1. Your teammate runs `el keygen` and sends you their public key (`el_pub_...`).
+2. You add it:
+
+   ```bash
+   el recipient add el_pub_...
+   ```
+
+3. You commit and push `env.lock`.
+4. Your teammate runs `git pull`, then `el pull`.
+
+`el recipient add` re-encrypts `env.lock` for the new list. Your `.env` doesn't change.
+
+### What everyone else sees
+
+EnvLock makes sure nobody gets added quietly:
+
+- On their next `el pull`, other teammates see a warning that `env.lock` is now encrypted for a key they haven't seen. On their next `el push`, EnvLock asks whether to encrypt for that key too.
+- The first time the new teammate pushes, everyone else is asked once, on `el pull`, whether to trust their key. Until they say yes, `el run` refuses to run.
+
+Before saying yes, check with your team that the new key is expected.
+
+## See who has access
+
+```bash
+el recipient ls
+```
+
+In a terminal, this lists every public key, marks yours with `(you)`, and shows which of your keys is active. When piped to another command, it prints one key per line. It doesn't need a private key.
+
+## Remove a teammate
+
+```bash
+el recipient rm el_pub_...
+```
+
+Then commit and push `env.lock`. The removed key can't decrypt the new version.
+
+<Callout type="warn" title="Change the secrets after removing someone">
+  The removed person has already seen the secrets, and their key can still
+  decrypt older versions of `env.lock` in Git history. Change every secret they
+  had access to: create new values with each provider, update `.env`, and run
+  `el push`.
+</Callout>
+
+EnvLock won't remove the last key, since nobody could decrypt the file, and it asks before removing your own key.
+
+## Several environments or folders
+
+Each lock file has its own recipient list. Use `-e` for one environment, or `-r` for every lock file in a folder tree:
+
+```bash
+el recipient add -e prod el_pub_...   # only env.prod.lock
+el recipient add -r el_pub_...        # every env.lock in this folder and below
+```
+
+See [Multiple Environments](/docs/environments) and [Monorepos](/docs/monorepos).
+
+## Merge conflicts
+
+Every `el push`, `el recipient add`, and `el recipient rm` rewrites the whole `env.lock`, so Git can't merge changes made on two branches. Instead, it makes you pick one side. (`el init` sets this up in `.gitattributes`.)
+
+To avoid conflicts, run `git pull` right before you change `env.lock`, and commit and push it right after.
+
+If you get a conflict anyway, keep the `env.lock` from your main branch, then redo your change on top of it:
+
+```bash
+git checkout origin/main -- env.lock   # keep main's version
+```
+
+- **If you added or removed a key:** run the same `el recipient add` or `el recipient rm` again.
+- **If you changed secrets:** save your edits somewhere, run `el pull` to get the latest `.env`, apply your edits again, and run `el push`.
+
+<Callout type="warn" title="Don't bring removed keys back">
+  If you keep the side of a conflict that doesn't have an `el recipient rm`, the
+  removed key gets its access back. EnvLock warns about this on machines that
+  saw the removal, but check before you commit.
+</Callout>
+
+## Require approval for changes
+
+To make sure nobody can change `env.lock` without review, require a code owner's approval. See [Security](/docs/security#require-approval-for-changes).

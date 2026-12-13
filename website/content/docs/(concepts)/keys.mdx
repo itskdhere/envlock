@@ -1,0 +1,67 @@
+---
+title: Keys
+icon: Key
+description: Where your keys live, which one EnvLock uses, and what to do if you lose one.
+---
+
+`el keygen` creates a key pair:
+
+- **Private key** (`el_sec_...`): decrypts `env.lock`. Keep it secret and never commit it. EnvLock saves it so only your user account can read it.
+- **Public key** (`el_pub_...`): lets teammates give you access. It's safe to share.
+
+Each key is one line of text, saved in a `.key` file (private) or a `.pub` file (public).
+
+## Local or global
+
+`el keygen` asks where to save your key pair:
+
+| Choice             | Files                                                 | Used by                         |
+| :----------------- | :---------------------------------------------------- | :------------------------------ |
+| Local project      | `envlock.key` and `envlock.pub` in the current folder | This project and its subfolders |
+| Global user config | `default.key` and `default.pub` in your config folder | Every project on this machine   |
+
+The global keys are in:
+
+- **Linux:** `~/.config/envlock/keys/`
+- **macOS:** `~/Library/Application Support/envlock/keys/`
+- **Windows:** `%APPDATA%\envlock\keys\`
+
+To skip the question, run `el keygen --local` (`-l`) or `el keygen --global` (`-g`).
+
+`el init` makes Git ignore `*.key` and `*.pub` files, so local keys can't be committed by accident.
+
+## Which key EnvLock uses
+
+EnvLock uses the first key it finds, in this order:
+
+1. `--key-file <path>`, or `--key-file -` to read the key from stdin (handy for piping it from a password manager)
+2. The `ENVLOCK_KEY` environment variable, which holds the key itself
+3. The `ENVLOCK_KEY_PATH` environment variable, which holds the path to a key file
+4. `envlock.key` in the current folder, then in each parent folder up to the root of the Git repository
+5. Your global `default.key`
+
+So a local `envlock.key` always wins over your global key.
+
+To see which key is in use, run `el recipient ls` in a terminal. It shows your active key and marks it `(you)` if it has access. `el push` and `el pull` also print the key they used.
+
+## Find your public key
+
+It's in the `.pub` file next to your private key: `envlock.pub` for a local key, `default.pub` for a global one.
+
+## Use EnvLock on more than one machine
+
+Create a separate key on each machine, and give each public key access. If you lose a laptop, you can remove just that machine's key.
+
+## Lost or replaced keys
+
+If you lose your private key, you can't decrypt `env.lock` with it anymore. To get access back:
+
+1. Run `el keygen` to create a new key. If the old key file is still there, add `--force` to replace it.
+2. Ask a teammate with access to run `el recipient add` with your new public key.
+3. Ask them to also remove your old key with `el recipient rm`, so it can't decrypt future versions.
+
+<Callout type="warn" title="Back up your private key">
+  If every key that can decrypt `env.lock` is lost, nobody can recover the
+  secrets in it. Keep a copy of your private key in a password manager, and make
+  sure more than one person has access.
+</Callout>

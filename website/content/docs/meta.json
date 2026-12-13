@@ -1,18 +1,25 @@
 {
   "pages": [
-    "---Getting Started---",
     "index",
-    "installation",
-    "quick-start",
+    "---Getting Started---",
+    "./(getting-started)/introduction",
+    "./(getting-started)/installation",
+    "./(getting-started)/quick-start",
+    "---Concepts---",
+    "./(concepts)/how-it-works",
+    "./(concepts)/keys",
+    "./(concepts)/security",
     "---Guides---",
-    "keys",
-    "team-access",
-    "ci-cd",
-    "environments",
-    "monorepos",
+    "./(guides)/team-access",
+    "./(guides)/environments",
+    "./(guides)/monorepos",
+    "./(guides)/ci-cd",
+    "./(guides)/troubleshooting",
     "---Reference---",
-    "commands",
-    "verifying-releases",
-    "building-from-source"
+    "./(reference)/commands",
+    "./(reference)/configuration",
+    "---AI Resources---",
+    "./(ai)/mcp",
+    "./(ai)/llms-txt"
   ]
 }

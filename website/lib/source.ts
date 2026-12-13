@@ -1,13 +1,18 @@
 import { llms, loader } from "fumadocs-core/source";
 import {
   IconBook,
-  IconCertificate,
+  IconBulb,
   IconDownload,
+  IconFileText,
   IconFolders,
-  IconHammer,
   IconInfinity2,
   IconKey,
+  IconLayoutGrid,
+  IconLifebuoy,
+  IconMcp,
   IconRocket,
+  IconSettings,
+  IconShieldLock,
   IconStack2,
   IconTerminal2,
   IconUsers,
@@ -16,6 +21,7 @@ import { createElement, type ReactNode } from "react";
 import { asMarkdown } from "fumadocs-core/server";
 import { codeThemes } from "./shared";
 import { InstallTabs } from "@/components/install-tabs";
+import { McpTabs } from "@/components/mcp-tabs";
 import { defineDocs } from "fumadocs-mdx/macro";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
@@ -35,15 +41,20 @@ const docs = defineDocs({
 });
 
 // Listed explicitly: importing all of Tabler adds ~10s to every compile.
-const icons = {
+export const icons = {
   Book: IconBook,
-  Certificate: IconCertificate,
+  Bulb: IconBulb,
   Download: IconDownload,
+  FileText: IconFileText,
   Folders: IconFolders,
-  Hammer: IconHammer,
   Infinity2: IconInfinity2,
   Key: IconKey,
+  LayoutGrid: IconLayoutGrid,
+  Lifebuoy: IconLifebuoy,
+  Mcp: IconMcp,
   Rocket: IconRocket,
+  Settings: IconSettings,
+  ShieldLock: IconShieldLock,
   Stack2: IconStack2,
   Terminal2: IconTerminal2,
   Users: IconUsers,
@@ -66,6 +77,7 @@ export const source = loader({
 // The real InstallTabs, not the getMDXComponents() wrapper: a component that doesn't call asMarkdown() stays raw JSX.
 const markdownComponents = {
   InstallTabs,
+  McpTabs,
   Callout: ({ title, children }: { title?: string; children?: ReactNode }) =>
     asMarkdown() &&
     createElement(

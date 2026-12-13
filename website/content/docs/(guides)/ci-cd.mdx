@@ -1,0 +1,57 @@
+---
+title: CI/CD
+icon: Infinity2
+description: Use your secrets in CI without writing them to disk.
+---
+
+In CI, give the pipeline its own key and run your command with `envlock run`. It decrypts `env.lock` in memory and passes the secrets to your command as environment variables. No `.env` file is written.
+
+## Set it up
+
+1. Create a key for CI. `--stdout` prints the key pair without saving any files:
+
+   ```bash
+   el keygen --stdout
+   ```
+
+   ```txt
+   PRIVATE_KEY=el_sec_...
+   PUBLIC_KEY=el_pub_...
+   ```
+
+2. Give the CI key access, then commit and push `env.lock`:
+
+   ```bash
+   el recipient add el_pub_...
+   ```
+
+3. Save the private key (`el_sec_...`) as a secret in your CI settings, and pass it to the job as the `ENVLOCK_KEY` environment variable.
+
+4. In the job, install EnvLock and run your command with `envlock run --`.
+
+## GitHub Actions example
+
+```yaml title=".github/workflows/test.yml"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install EnvLock
+        run: curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.11.0 bash
+      - name: Test
+        run: envlock run -- npm test
+        env:
+          ENVLOCK_KEY: ${{ secrets.ENVLOCK_KEY }}
+```
+
+Pinning `ENVLOCK_VERSION` means a new EnvLock release can't change your builds unexpectedly. Other CI systems work the same way: install EnvLock, set `ENVLOCK_KEY` from a secret, and run your command with `envlock run --`.
+
+## Good to know
+
+- **Your command never sees the key.** `envlock run` removes `ENVLOCK_KEY` and `ENVLOCK_KEY_PATH` from the environment before starting it.
+- **No hanging.** If no key is found, EnvLock fails right away instead of waiting for input.
+- **Clear failures.** If EnvLock itself fails, `envlock run` exits with code `125`, so CI can tell a secrets problem apart from a failing test. See [Exit codes](/docs/commands/run#exit-codes).
+- **Need a real file?** If a tool can only read `.env` from disk, run `envlock pull` instead. It uses `ENVLOCK_KEY` too.
+- **Other environments:** add `-e`, for example `envlock run -e prod -- ./deploy.sh`.
+- **CI trusts what's committed.** A CI runner sees `env.lock` fresh every time, so it can't notice new recipients the way a teammate's machine can. Protect `env.lock` with [required reviews](/docs/security#require-approval-for-changes).

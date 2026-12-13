@@ -1,0 +1,29 @@
+---
+title: MCP
+icon: Mcp
+description: Let AI agents search and read these docs through the Model Context Protocol.
+---
+
+The EnvLock docs have an MCP server, so AI agents can search and read them while they work.
+
+```txt
+https://envlock.itskdhere.com/mcp
+```
+
+## Set it up
+
+<McpTabs />
+
+## Tools
+
+| Tool         | What it does                                                                   |
+| :----------- | :----------------------------------------------------------------------------- |
+| `search`     | Searches the docs. Takes a `query`.                                            |
+| `list_pages` | Lists every docs page with its URL.                                            |
+| `get_page`   | Returns a page as Markdown. Takes the page's `url`, like `/docs/commands/run`. |
+
+## Try it
+
+Ask your agent something like:
+
+> Using the envlock-docs MCP server, how do I give a teammate access to env.lock?

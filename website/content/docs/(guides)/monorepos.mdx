@@ -1,0 +1,51 @@
+---
+title: Monorepos
+icon: Folders
+description: Manage secrets in many folders of one repository.
+---
+
+EnvLock works in the current folder: `el push` reads `./.env` and writes `./env.lock`. In a monorepo, each app can have its own `.env` and `env.lock`:
+
+```txt
+my-repo/
+├── .gitignore        # from el init
+├── .gitattributes    # from el init
+├── envlock.key       # optional local key, found from any subfolder
+└── apps/
+    ├── api/
+    │   ├── .env
+    │   └── env.lock
+    └── web/
+        ├── .env
+        └── env.lock
+```
+
+Run `el init` once, at the root of the repository. Its rules cover every subfolder. A local `envlock.key` at the root is found from any subfolder, too.
+
+## All folders at once
+
+Add `-r` (`--recursive`) to `push`, `pull`, or `recipient`:
+
+```bash
+el push -r                       # every .env below here -> its own env.lock
+el pull -r                       # every env.lock below here -> its own .env
+el pull -r -e prod               # every env.prod.lock -> its own .env.prod
+el recipient ls -r               # who has access, for every env.lock
+el recipient add -r el_pub_...   # give a teammate access to every env.lock
+```
+
+- `-r` skips hidden folders (like `.git` and `.venv`), `node_modules`, `vendor`, and `__pycache__`.
+- `recipient add -r` skips lock files that already have the key, and `recipient rm -r` skips those that don't.
+- If one folder fails, EnvLock still does the others, then exits with an error.
+
+## One folder, without cd
+
+Pass a path with `-f` (`--file`). You can point at either the `.env` file or the lock file, and EnvLock finds the other one:
+
+```bash
+el pull -f apps/api/.env.prod                      # apps/api/env.prod.lock -> apps/api/.env.prod
+el run -f apps/api/.env -- npm start               # uses apps/api/env.lock
+el recipient add el_pub_... -f apps/api/env.lock   # only apps/api/env.lock
+```
+
+`-f` can't be combined with `-e` or `-r`.

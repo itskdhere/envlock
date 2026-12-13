@@ -1,0 +1,57 @@
+---
+title: Configuration
+icon: Settings
+description: The environment variables EnvLock reads, and the files it keeps.
+---
+
+EnvLock has no config file. You change how it behaves with [flags](/docs/commands) and the environment variables below.
+
+## Environment variables
+
+| Variable                  | What it does                                                                        |
+| :------------------------ | :---------------------------------------------------------------------------------- |
+| `ENVLOCK_KEY`             | Your private key itself (`el_sec_...`). Mostly used in CI.                          |
+| `ENVLOCK_KEY_PATH`        | The path to a private key file.                                                     |
+| `ENVLOCK_NO_UPDATE_CHECK` | Set to any value to turn off the [update check](/docs/installation#update-notices). |
+| `NO_COLOR`                | Set to any value for plain output, without colors. `TERM=dumb` does the same.       |
+| `CI`                      | When set, the update check is skipped. Most CI systems set it for you.              |
+
+When more than one key is available, see [Which key EnvLock uses](/docs/keys#which-key-envlock-uses).
+
+The install and uninstall scripts also read:
+
+| Variable              | What it does                                |
+| :-------------------- | :------------------------------------------ |
+| `ENVLOCK_VERSION`     | Install a specific release, like `v0.11.0`. |
+| `ENVLOCK_INSTALL_DIR` | Install to, or uninstall from, this folder. |
+
+## Files in your project
+
+| File                          | What it is                  | In Git?                  |
+| :---------------------------- | :-------------------------- | :----------------------- |
+| `.env`, `.env.<name>`         | Your secrets, in plain text | No, ignored by `el init` |
+| `env.lock`, `env.<name>.lock` | The encrypted copies        | Yes                      |
+| `envlock.key`                 | A local private key         | Never                    |
+| `envlock.pub`                 | A local public key          | No, share it directly    |
+| `.env.example`                | Optional placeholder values | Yes, if you have one     |
+
+## Files on your machine
+
+EnvLock keeps a few small files in your user config folder:
+
+- **Linux:** `~/.config/envlock/` (or `$XDG_CONFIG_HOME/envlock/` if that's set)
+- **macOS:** `~/Library/Application Support/envlock/`
+- **Windows:** `%APPDATA%\envlock\`
+
+| Folder    | What's in it                                                                                                                            |
+| :-------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
+| `keys/`   | Your global key pair, `default.key` and `default.pub`.                                                                                  |
+| `known/`  | For each lock file, the recipient keys this machine has seen. Used to [catch tampering](/docs/security#how-tampering-is-caught).        |
+| `signed/` | Which lock files this machine has seen signed, so unsigned copies are rejected.                                                         |
+| `synced/` | For each lock file, a fingerprint of the version you last pushed or pulled. Used to warn you before you overwrite a teammate's changes. |
+
+Apart from `keys/`, these files hold no secrets. They're tracked by each lock file's full path, so a fresh clone in a new folder starts with no history, just like a new machine.
+
+The update check also saves the latest version number in your user cache folder, as `envlock/latest-release`.
+
+Uninstalling EnvLock leaves all of these files in place.

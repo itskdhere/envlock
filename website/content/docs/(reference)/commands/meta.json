@@ -1,0 +1,14 @@
+{
+  "title": "Commands",
+  "icon": "Terminal2",
+  "pages": [
+    "init",
+    "keygen",
+    "push",
+    "pull",
+    "run",
+    "recipient",
+    "version",
+    "completion"
+  ]
+}

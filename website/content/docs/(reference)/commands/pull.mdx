@@ -1,0 +1,38 @@
+---
+title: el pull
+description: Decrypt env.lock into .env.
+---
+
+Decrypts `env.lock` and writes `.env`. You get back exactly the file that was pushed, with the same comments, blank lines, and quoting.
+
+## Usage
+
+```bash
+el pull [flags]
+```
+
+Aliases: `el dec`, `el decrypt`.
+
+## What it does
+
+- If your `.env` has changes that aren't in `env.lock`, EnvLock lists them (variables added, changed, or missing) and asks before overwriting.
+- If `env.lock` was signed by a key your machine hasn't seen, EnvLock asks whether to trust it. It asks this even with `-y`. See [Security](/docs/security#how-tampering-is-caught).
+- Saves `.env` so only your user account can read it.
+
+## Flags
+
+| Flag                  | What it does                                                                                        |
+| :-------------------- | :-------------------------------------------------------------------------------------------------- |
+| `-e`, `--env <name>`  | Pull `env.<name>.lock` into `.env.<name>`.                                                          |
+| `-f`, `--file <path>` | Pull into this file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
+| `--key-file <path>`   | Use this private key, or `-` to read it from stdin.                                                 |
+| `-r`, `--recursive`   | Pull every `env.lock` in this folder and below. See [Monorepos](/docs/monorepos).                   |
+| `-y`, `--force`       | Overwrite `.env` without asking.                                                                    |
+
+## Examples
+
+```bash
+el pull              # env.lock -> .env
+el pull -e staging   # env.staging.lock -> .env.staging
+el pull -r           # every env.lock in this folder and below
+```

@@ -1,0 +1,54 @@
+---
+title: el completion
+description: Set up tab completion in your shell.
+---
+
+Prints a completion script for your shell. It completes commands, flags, and environment names after `-e`.
+
+## Usage
+
+```bash
+envlock completion <bash|zsh|fish|powershell>
+```
+
+The script completes the `envlock` command, not the `el` alias.
+
+## Set it up
+
+Run the line for your shell once, then open a new terminal.
+
+**Bash** (needs the `bash-completion` package):
+
+```bash
+envlock completion bash > /etc/bash_completion.d/envlock                    # Linux
+envlock completion bash > $(brew --prefix)/etc/bash_completion.d/envlock    # macOS
+```
+
+**Zsh:**
+
+```bash
+envlock completion zsh > "${fpath[1]}/_envlock"                             # Linux
+envlock completion zsh > $(brew --prefix)/share/zsh/site-functions/_envlock # macOS
+```
+
+If completion isn't turned on in zsh yet, also run `echo "autoload -U compinit; compinit" >> ~/.zshrc`.
+
+**Fish:**
+
+```bash
+envlock completion fish > ~/.config/fish/completions/envlock.fish
+```
+
+**PowerShell:** add this line to your PowerShell profile (`notepad $PROFILE`):
+
+```powershell
+envlock completion powershell | Out-String | Invoke-Expression
+```
+
+To try it in the current terminal only, run `source <(envlock completion bash)` (or `zsh`), or `envlock completion fish | source`.
+
+## Flags
+
+| Flag                | What it does                               |
+| :------------------ | :----------------------------------------- |
+| `--no-descriptions` | Complete names only, without descriptions. |

@@ -1,0 +1,119 @@
+---
+title: Quick Start
+icon: Rocket
+description: Encrypt your first .env, or join a project that already uses EnvLock.
+---
+
+This page assumes EnvLock is [installed](/docs/installation) and your project is a Git repository.
+
+## Start a new project
+
+Run these commands in your project's root folder.
+
+### 1. Set up the project
+
+```bash
+el init
+```
+
+This updates `.gitignore` so `.env` files and private keys are never committed, and `.gitattributes` so Git never tries to merge `env.lock` line by line. If you don't have a `.env` yet, it also creates a sample one.
+
+### 2. Create your key
+
+```bash
+el keygen
+```
+
+EnvLock asks where to save your key:
+
+- **Local project:** saved as `envlock.key` in this folder, for this project only. `el init` already made Git ignore it.
+- **Global user config:** saved in your user folder, and used by every project on this machine.
+
+You get two keys:
+
+- The **private key** (`el_sec_...`) stays on your machine. Never share or commit it.
+- The **public key** (`el_pub_...`) is safe to share. Teammates use it to give you access.
+
+See [Keys](/docs/keys) for more.
+
+### 3. Encrypt your `.env`
+
+Put your secrets in `.env`, then run:
+
+```bash
+el push
+```
+
+This creates `env.lock`, an encrypted copy of `.env`. For now, only your key can decrypt it.
+
+### 4. Commit
+
+```bash
+git add .gitignore .gitattributes env.lock
+git commit -m "add encrypted env"
+```
+
+Your `.env` stays on your machine. To give your teammates access, see [Team Access](/docs/team-access).
+
+## Join an existing project
+
+Someone on your team has already set up EnvLock and committed `env.lock`.
+
+1. Create your key:
+
+   ```bash
+   el keygen
+   ```
+
+2. Send your **public key** (`el_pub_...`) to a teammate who already has access. `el keygen` prints it, along with the exact command your teammate needs to run. It's safe to send over chat or email.
+
+3. Your teammate gives your key access, then commits and pushes `env.lock`:
+
+   ```bash
+   el recipient add el_pub_...
+   ```
+
+4. Get the new `env.lock` and decrypt it:
+
+   ```bash
+   git pull
+   el pull
+   ```
+
+You now have a `.env` file.
+
+## Everyday use
+
+| To                                          | Run                               |
+| :------------------------------------------ | :-------------------------------- |
+| Share your `.env` changes with the team     | `el push`, then commit `env.lock` |
+| Get the latest secrets after a `git pull`   | `el pull`                         |
+| Run your app without writing `.env` to disk | `el run -- npm start`             |
+| See who has access                          | `el recipient ls`                 |
+
+EnvLock protects your work. `el push` asks before overwriting changes a teammate pushed, and `el pull` asks before overwriting changes you made to `.env`.
+
+## Next steps
+
+<Cards>
+  <Card
+    title="How It Works"
+    href="/docs/how-it-works"
+    description="The files, the keys, and what each command does."
+  />
+  <Card
+    title="Team Access"
+    href="/docs/team-access"
+    description="Give teammates access, and take it away."
+  />
+  <Card
+    title="Multiple Environments"
+    href="/docs/environments"
+    description="Separate secrets for staging, production, and more."
+  />
+  <Card
+    title="CI/CD"
+    href="/docs/ci-cd"
+    description="Use your secrets in CI without writing them to disk."
+  />
+</Cards>

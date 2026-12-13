@@ -1,0 +1,54 @@
+---
+title: el recipient
+description: List, add, or remove the keys that can decrypt env.lock.
+---
+
+Manages `env.lock`'s recipient list: the public keys that can decrypt it. See [Team Access](/docs/team-access) for the full workflow.
+
+## Usage
+
+```bash
+el recipient ls [flags]
+el recipient add <pubkey> [flags]
+el recipient rm <pubkey> [flags]
+```
+
+Alias: `el rec`. `ls` is short for `list`, and `rm` for `remove`.
+
+## Subcommands
+
+### ls
+
+Lists the public keys `env.lock` is encrypted for. It doesn't need a private key.
+
+- In a terminal, it marks your key with `(you)` and shows which of your keys is active.
+- When piped to another command, it prints one key per line.
+
+### add
+
+Gives a public key access. EnvLock decrypts `env.lock` with your key, then re-encrypts it for the current keys plus the new one, and signs it. Commit `env.lock` afterwards.
+
+### rm
+
+Takes a public key's access away. EnvLock re-encrypts `env.lock` without that key, and signs it. Commit `env.lock` afterwards, then [change the secrets](/docs/team-access#remove-a-teammate) the removed key could read.
+
+It won't remove the last key, since nobody could decrypt the file, and it asks before removing your own key.
+
+## Flags
+
+| Flag                  | Works with  | What it does                                                                                       |
+| :-------------------- | :---------- | :------------------------------------------------------------------------------------------------- |
+| `-e`, `--env <name>`  | all         | Use `env.<name>.lock`.                                                                             |
+| `-f`, `--file <path>` | all         | Use this lock file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
+| `--key-file <path>`   | all         | Use this private key, or `-` to read it from stdin.                                                |
+| `-r`, `--recursive`   | all         | Act on every `env.lock` in this folder and below.                                                  |
+| `-y`, `--force`       | `add`, `rm` | Don't ask about unfamiliar keys or about removing your own key.                                    |
+
+## Examples
+
+```bash
+el recipient ls                       # who has access to env.lock
+el recipient add el_pub_...           # give a key access
+el recipient add -e prod el_pub_...   # give a key access to env.prod.lock only
+el recipient rm -r el_pub_...         # remove a key from every env.lock below here
+```
