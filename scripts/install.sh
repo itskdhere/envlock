@@ -11,8 +11,6 @@ main() {
 REPO="itskdhere/envlock"
 INSTALL_DIR="${ENVLOCK_INSTALL_DIR:-/usr/local/bin}"
 
-echo "Installing EnvLock on $(uname -s)..."
-
 while IFS= read -r f; do
   OWNER=""
   case "$(readlink "$f" 2>/dev/null)" in
@@ -27,6 +25,10 @@ while IFS= read -r f; do
     exit 1
   fi
 done < <(type -ap envlock)
+
+VERB="Installing"; DONE="installed"
+if type -P envlock >/dev/null; then VERB="Updating"; DONE="updated"; fi
+echo "${VERB} EnvLock on $(uname -s)..."
 
 # 1. Detect OS
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -156,7 +158,7 @@ if ! $USE_SUDO ln -sf "envlock" "${INSTALL_DIR}/el" 2>/dev/null; then
 fi
 
 echo ""
-echo "Successfully installed EnvLock into: ${INSTALL_DIR}"
+echo "Successfully ${DONE} EnvLock in: ${INSTALL_DIR}"
 echo "  • envlock -> ${INSTALL_DIR}/envlock"
 echo "  • el      -> ${LINK_TYPE}"
 echo ""

@@ -8,9 +8,8 @@ $ProgressPreference = "SilentlyContinue"
 $Repo = "itskdhere/envlock"
 $InstallDir = if ($env:ENVLOCK_INSTALL_DIR) { $env:ENVLOCK_INSTALL_DIR } else { "$Home\.envlock\bin" }
 
-Write-Host "Installing EnvLock on Windows..." -ForegroundColor Cyan
-
-foreach ($Existing in @(Get-Command envlock.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+$Found = @(Get-Command envlock.exe -All -CommandType Application -ErrorAction SilentlyContinue)
+foreach ($Existing in $Found) {
     $Owner = $null
     if ($Existing.Source -match '\\WinGet\\') {
         $Owner = "WinGet"; $Update = "winget upgrade itskdhere.envlock"
@@ -22,6 +21,9 @@ foreach ($Existing in @(Get-Command envlock.exe -All -CommandType Application -E
         return
     }
 }
+
+$Verb, $Done = if ($Found) { "Updating", "updated" } else { "Installing", "installed" }
+Write-Host "$Verb EnvLock on Windows..." -ForegroundColor Cyan
 
 # 1. Determine Architecture
 # A 32-bit PowerShell reports x86 here and the real architecture in PROCESSOR_ARCHITEW6432.
@@ -167,7 +169,7 @@ try {
         Copy-Item (Join-Path $TempExtract "el.exe") $ElExe -Force
     }
 
-    Write-Host "`nSuccessfully installed EnvLock into: $InstallDir" -ForegroundColor Green
+    Write-Host "`nSuccessfully $Done EnvLock in: $InstallDir" -ForegroundColor Green
     Write-Host "  • envlock -> $EnvlockExe" -ForegroundColor Green
     Write-Host "  • el      -> $LinkType" -ForegroundColor Green
     Write-Host ""

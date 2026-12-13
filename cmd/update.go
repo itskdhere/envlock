@@ -66,9 +66,9 @@ func updateCommand(exePaths, commit, goos string) string {
 	case commit == "dev":
 		return "go install github.com/itskdhere/envlock@latest"
 	case goos == "windows":
-		return "irm https://envlock.itskdhere.com/install | iex"
+		return "irm https://envlock.itskdhere.com/update | iex"
 	}
-	return "curl -fsSL https://envlock.itskdhere.com/install | bash"
+	return "curl -fsSL https://envlock.itskdhere.com/update | bash"
 }
 
 func cachedLatestRelease() string {

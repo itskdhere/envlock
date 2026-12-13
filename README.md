@@ -81,13 +81,13 @@ Update with the same method you installed with.
 **Bash script (macOS & Linux)**
 
 ```bash
-curl -fsSL https://envlock.itskdhere.com/install | bash
+curl -fsSL https://envlock.itskdhere.com/update | bash
 ```
 
 **PowerShell script (Windows)**
 
 ```powershell
-irm https://envlock.itskdhere.com/install | iex
+irm https://envlock.itskdhere.com/update | iex
 ```
 
 **Homebrew**
@@ -101,6 +101,8 @@ brew upgrade envlock
 ```bash
 go install github.com/itskdhere/envlock@latest
 ```
+
+The scripts are also available directly: [`update.sh`](https://envlock.itskdhere.com/update.sh), [`update.ps1`](https://envlock.itskdhere.com/update.ps1). They are the install scripts under another name.
 
 **Update notices:** EnvLock checks GitHub for a new release at most every 6 hours and prints a notice, with the update command for the way you installed it, when one is out. That single HTTPS request to github.com is the only network call EnvLock makes. It is skipped in CI and when stderr isn't a terminal. Set `ENVLOCK_NO_UPDATE_CHECK=1` to turn it off.
 
