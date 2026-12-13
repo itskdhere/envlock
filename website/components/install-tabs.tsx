@@ -11,10 +11,10 @@ import Apple from "@thesvg/react/apple";
 import GnuBash from "@thesvg/react/gnu-bash";
 import Go from "@thesvg/react/go";
 import Homebrew from "@thesvg/react/homebrew";
-import Linux from "@thesvg/react/linux";
-import PowerShell from "@thesvg/react/powershell";
 import Windows from "@thesvg/react/windows";
 import { codeThemes } from "@/lib/shared";
+import { Linux, PowerShell } from "./brand-icons";
+import { themed } from "./themed-icon";
 
 type Action = "install" | "update" | "uninstall";
 type Method = {
@@ -25,7 +25,7 @@ type Method = {
 
 const homebrew: Method = {
   name: "Homebrew",
-  icon: <Homebrew variant="mono" />,
+  icon: <Homebrew />,
   commands: {
     install: "brew install itskdhere/tap/envlock",
     update: "brew upgrade envlock",
@@ -34,7 +34,7 @@ const homebrew: Method = {
 };
 const shell: Method = {
   name: "Bash script",
-  icon: <GnuBash variant="mono" />,
+  icon: <GnuBash />,
   commands: {
     install: "curl -fsSL https://envlock.itskdhere.com/install | bash",
     update: "curl -fsSL https://envlock.itskdhere.com/update | bash",
@@ -43,10 +43,7 @@ const shell: Method = {
 };
 const powershell: Method = {
   name: "PowerShell script",
-  // theSVG's PowerShell is colour-only: hide the shadow, fill the body, cut out the ">_"
-  icon: (
-    <PowerShell className="[&>path:nth-of-type(1)]:hidden [&>path:nth-of-type(2)]:fill-current [&>path:nth-of-type(n+3)]:fill-fd-secondary" />
-  ),
+  icon: <PowerShell />,
   commands: {
     install: "irm https://envlock.itskdhere.com/install | iex",
     update: "irm https://envlock.itskdhere.com/update | iex",
@@ -54,8 +51,15 @@ const powershell: Method = {
   },
 };
 const go: Method = {
-  name: "Go",
-  icon: <Go variant="mono" viewBox="0 7.4 24 9.2" className="h-2.5! w-auto!" />,
+  name: "go install",
+  // theSVG has no blue Go logo, so recolour mono (its only currentColor variant), cropped to the wordmark
+  icon: (
+    <Go
+      variant="mono"
+      viewBox="0 7.4 24 9.2"
+      className="h-2.5! w-auto! text-[#00ADD8]"
+    />
+  ),
   commands: {
     install: "go install github.com/itskdhere/envlock@latest",
     update: "go install github.com/itskdhere/envlock@latest",
@@ -74,19 +78,19 @@ const systems = [
   {
     value: "macos",
     name: "macOS",
-    icon: <Apple variant="mono" />,
+    icon: themed(Apple),
     methods: [shell, homebrew, go],
   },
   {
     value: "linux",
     name: "Linux",
-    icon: <Linux variant="mono" />,
+    icon: <Linux />,
     methods: [shell, homebrew, go],
   },
   {
     value: "windows",
     name: "Windows",
-    icon: <Windows className="[&_path]:fill-current" />,
+    icon: <Windows />,
     methods: [powershell, goWindows],
   },
 ];
