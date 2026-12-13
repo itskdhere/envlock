@@ -22,6 +22,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
 
   const MDX = page.data.body;
   const markdownUrl = `${page.url}.md`;
+  const RelativeLink = createRelativeLink(source, page);
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
@@ -40,7 +41,15 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
       </div>
       <DocsBody>
         <MDX
-          components={getMDXComponents({ a: createRelativeLink(source, page) })}
+          components={getMDXComponents({
+            // Files like /llms.txt and /install.sh aren't pages, so skip Next's prefetch and client routing.
+            a: (props) =>
+              /^\/[^?#]*\.\w+$/.test(props.href ?? "") ? (
+                <a {...props} />
+              ) : (
+                <RelativeLink {...props} />
+              ),
+          })}
         />
       </DocsBody>
     </DocsPage>
