@@ -217,6 +217,7 @@ Write-Host "EnvLock uninstalled. Keys in $env:APPDATA\envlock were kept."
     Set-ItemProperty -Path $ArpKey -Name DisplayName -Value "EnvLock"
     Set-ItemProperty -Path $ArpKey -Name DisplayVersion -Value $CleanVer
     Set-ItemProperty -Path $ArpKey -Name Publisher -Value "itskdhere"
+    Set-ItemProperty -Path $ArpKey -Name DisplayIcon -Value $EnvlockExe
     Set-ItemProperty -Path $ArpKey -Name InstallLocation -Value $InstallDir
     Set-ItemProperty -Path $ArpKey -Name UninstallString -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$UninstallScript`""
     Set-ItemProperty -Path $ArpKey -Name NoModify -Value 1 -Type DWord
