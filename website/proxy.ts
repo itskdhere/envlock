@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isMarkdownPreferred, rewritePath } from "fumadocs-core/negotiation";
 
-// /install and /uninstall are hardcoded in released binaries (cmd/update.go), so they must keep working.
+// /install, /update and /uninstall are hardcoded in released binaries (cmd/update.go), so they must keep working.
 const SCRIPTS_BASE =
   "https://github.com/itskdhere/envlock/releases/latest/download";
 
@@ -28,10 +28,10 @@ export function proxy(request: NextRequest) {
   const path = pathname.replace(/\/+$/, "") || "/";
   const userAgent = (request.headers.get("user-agent") || "").toLowerCase();
 
-  const direct = path.match(/^\/((?:un)?install)\.(sh|ps1)$/);
-  if (direct) return script(direct[1], direct[2]);
+  const [, base, ext] = path.match(/^(\/\w+)\.(sh|ps1)$/) ?? [];
+  const name = (base ?? path) === "/uninstall" ? "uninstall" : "install";
+  if (ext) return script(name, ext);
 
-  const name = path === "/uninstall" ? "uninstall" : "install";
   if (userAgent.includes("curl") || userAgent.includes("wget")) {
     return script(name, "sh");
   }
@@ -44,7 +44,7 @@ export function proxy(request: NextRequest) {
   }
   if (path === "/") return NextResponse.next();
 
-  const hash = name === "uninstall" ? "#uninstall" : "";
+  const hash = path === "/install" ? "" : `#${path.slice(1)}`;
   return NextResponse.redirect(
     new URL(`/docs/installation${hash}`, request.url),
     302
@@ -65,9 +65,12 @@ export const config = {
       ],
     },
     "/install",
+    "/update",
     "/uninstall",
     "/install.sh",
     "/install.ps1",
+    "/update.sh",
+    "/update.ps1",
     "/uninstall.sh",
     "/uninstall.ps1",
     {

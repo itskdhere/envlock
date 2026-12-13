@@ -37,7 +37,7 @@ const shell: Method = {
   icon: <GnuBash variant="mono" />,
   commands: {
     install: "curl -fsSL https://envlock.itskdhere.com/install | bash",
-    update: "curl -fsSL https://envlock.itskdhere.com/install | bash",
+    update: "curl -fsSL https://envlock.itskdhere.com/update | bash",
     uninstall: "curl -fsSL https://envlock.itskdhere.com/uninstall | bash",
   },
 };
@@ -49,7 +49,7 @@ const powershell: Method = {
   ),
   commands: {
     install: "irm https://envlock.itskdhere.com/install | iex",
-    update: "irm https://envlock.itskdhere.com/install | iex",
+    update: "irm https://envlock.itskdhere.com/update | iex",
     uninstall: "irm https://envlock.itskdhere.com/uninstall | iex",
   },
 };
