@@ -218,6 +218,17 @@ Write-Host "EnvLock uninstalled. Keys in $env:APPDATA\envlock were kept."
     Set-ItemProperty -Path $ArpKey -Name DisplayVersion -Value $CleanVer
     Set-ItemProperty -Path $ArpKey -Name Publisher -Value "itskdhere"
     Set-ItemProperty -Path $ArpKey -Name DisplayIcon -Value $EnvlockExe
+    Set-ItemProperty -Path $ArpKey -Name Comments -Value "Zero-cloud, tamper-evident encryption for .env files"
+    Set-ItemProperty -Path $ArpKey -Name HelpLink -Value "https://envlock.itskdhere.com/docs"
+    Set-ItemProperty -Path $ArpKey -Name URLInfoAbout -Value "https://envlock.itskdhere.com"
+    Set-ItemProperty -Path $ArpKey -Name URLUpdateInfo -Value "https://envlock.itskdhere.com/update"
+    Set-ItemProperty -Path $ArpKey -Name Readme -Value "https://github.com/$Repo#readme"
+    Set-ItemProperty -Path $ArpKey -Name InstallSource -Value "https://github.com/$Repo/releases/tag/$Tag"
+    Set-ItemProperty -Path $ArpKey -Name InstallDate -Value (Get-Date -Format yyyyMMdd)
+    # A hardlinked el.exe takes no extra space.
+    $Size = (Get-Item $EnvlockExe).Length
+    if ($LinkType -eq "copy") { $Size += (Get-Item $ElExe).Length }
+    Set-ItemProperty -Path $ArpKey -Name EstimatedSize -Value ([int][math]::Ceiling($Size / 1KB)) -Type DWord
     Set-ItemProperty -Path $ArpKey -Name InstallLocation -Value $InstallDir
     Set-ItemProperty -Path $ArpKey -Name UninstallString -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$UninstallScript`""
     Set-ItemProperty -Path $ArpKey -Name NoModify -Value 1 -Type DWord
