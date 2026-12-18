@@ -1,4 +1,6 @@
 import type { BaseLayoutProps, LinkItemType } from "fumadocs-ui/layouts/shared";
+import Link from "next/link";
+import { IconMcp } from "@tabler/icons-react";
 import Github from "@thesvg/react/github";
 import { appName, appVersion, gitConfig, repoUrl } from "./shared";
 
@@ -40,6 +42,19 @@ export function baseOptions({ showVersion = true } = {}): BaseLayoutProps {
       ),
     },
     links: [
+      {
+        type: "custom",
+        secondary: true,
+        children: (
+          <Link
+            href="/docs/mcp"
+            className="me-2 inline-flex items-center gap-1.5 text-sm text-fd-muted-foreground transition-colors hover:text-fd-accent-foreground"
+          >
+            <IconMcp aria-hidden="true" className="size-4.5" />
+            MCP
+          </Link>
+        ),
+      },
       {
         type: "custom",
         secondary: true,
