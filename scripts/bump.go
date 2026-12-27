@@ -160,11 +160,6 @@ func buildEdits(releaseDate string, allowEmpty bool) []fileEdit {
 			}),
 		},
 		{
-			path:    "README.md",
-			summary: "ENVLOCK_VERSION examples",
-			apply:   replaceEnvlockVersionExamples(),
-		},
-		{
 			path:    filepath.FromSlash("scripts/install.sh"),
 			summary: "ENVLOCK_VERSION error hint",
 			apply:   replaceExact(func(oldVer, newVer string) []stringPair { return []stringPair{{"e.g. v" + oldVer, "e.g. v" + newVer}} }),
