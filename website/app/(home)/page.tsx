@@ -102,10 +102,8 @@ export default function HomePage() {
           className="mx-auto size-32 select-none motion-safe:animate-float md:order-last md:size-80"
         />
         <div className="min-w-0 text-center md:text-start">
-          <a
-            target="_blank"
-            rel="noreferrer noopener"
-            href={`${repoUrl}/releases/latest`}
+          <Link
+            href="/changelog"
             className="mb-6 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm text-fd-muted-foreground transition-colors hover:bg-fd-accent"
           >
             Latest Release
@@ -114,7 +112,7 @@ export default function HomePage() {
               {appVersion}
             </span>
             <IconArrowRight className="size-3.5" />
-          </a>
+          </Link>
           <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
             Zero-cloud, tamper-evident encryption for your{" "}
             <span className="text-fd-primary">.env</span> files
@@ -221,6 +219,13 @@ export default function HomePage() {
             className="transition-colors hover:text-fd-foreground"
           >
             Docs
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link
+            href="/changelog"
+            className="transition-colors hover:text-fd-foreground"
+          >
+            Changelog
           </Link>
           <span aria-hidden="true">·</span>
           <a
