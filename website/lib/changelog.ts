@@ -22,6 +22,20 @@ const HEADING_RE = /^## \[([^\]]+)\](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?\s*$/;
 const SECTION_RE = /^### (.+?)\s*$/;
 const ITEM_RE = /^[-*]\s+(.+)$/;
 const REF_LINK_RE = /^\[([^\]]+)\]:\s+(\S+)\s*$/;
+const PRERELEASE_RE = /^v?\d+\.\d+\.\d+-/;
+
+export function isPrerelease(version: string): boolean {
+  return PRERELEASE_RE.test(version.trim());
+}
+
+export function findLatestRelease(
+  releases: ChangelogRelease[]
+): ChangelogRelease | undefined {
+  return (
+    releases.find((r) => !r.unreleased && !isPrerelease(r.version)) ??
+    releases.find((r) => !r.unreleased)
+  );
+}
 
 function toAnchorId(version: string, unreleased: boolean): string {
   if (unreleased) return "unreleased";
@@ -105,7 +119,7 @@ export async function getChangelog(): Promise<ChangelogRelease[]> {
 
 export function getLatestVersion(): string {
   const raw = readFileSync(CHANGELOG_PATH, "utf8");
-  const latest = parseChangelog(raw).find((r) => !r.unreleased);
+  const latest = findLatestRelease(parseChangelog(raw));
   if (!latest) {
     throw new Error("No released version found in CHANGELOG.md");
   }

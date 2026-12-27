@@ -10,7 +10,12 @@ import {
 import type { TOCItemType } from "fumadocs-core/toc";
 import { TOCProvider } from "fumadocs-ui/components/toc";
 import { ChangelogToc } from "@/components/changelog-toc";
-import { getChangelog, type ChangelogRelease } from "@/lib/changelog";
+import {
+  findLatestRelease,
+  getChangelog,
+  isPrerelease,
+  type ChangelogRelease,
+} from "@/lib/changelog";
 import { appName, gitConfig, repoUrl } from "@/lib/shared";
 
 export const revalidate = false;
@@ -215,7 +220,7 @@ function groupMinorSeries(
 }
 
 function groupReleases(releases: ChangelogRelease[]): ChangelogEntry[] {
-  const latestReleased = releases.find((r) => !r.unreleased);
+  const latestReleased = findLatestRelease(releases);
   const latestMajorSeries = latestReleased
     ? getMajorSeries(latestReleased)
     : null;
@@ -331,6 +336,11 @@ function ReleaseArticle({
               Upcoming
             </span>
           )}
+          {!release.unreleased && isPrerelease(release.version) && (
+            <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              Pre-release
+            </span>
+          )}
           {isLatest && (
             <span className="rounded-md bg-fd-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-fd-primary">
               Latest
@@ -390,7 +400,7 @@ function ReleaseArticle({
 
 export default async function ChangelogPage() {
   const releases = await getChangelog();
-  const latestReleasedId = releases.find((r) => !r.unreleased)?.id;
+  const latestReleasedId = findLatestRelease(releases)?.id;
   const entries = groupReleases(releases);
   const toc = buildToc(entries);
 
