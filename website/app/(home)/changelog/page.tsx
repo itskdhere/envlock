@@ -3,10 +3,16 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   IconAlignLeft,
+  IconCertificate,
   IconExternalLink,
   IconFileText,
+  IconGitCommit,
+  IconGitCompare,
+  IconLock,
+  IconRosetteDiscountCheck,
   IconRss,
   IconTag,
+  IconTags,
 } from "@tabler/icons-react";
 import type { TOCItemType } from "fumadocs-core/toc";
 import { TOCProvider } from "fumadocs-ui/components/toc";
@@ -17,6 +23,10 @@ import {
   isPrerelease,
   type ChangelogRelease,
 } from "@/lib/changelog";
+import {
+  getGitHubReleaseMeta,
+  type GitHubReleaseMeta,
+} from "@/lib/github-releases";
 import { appName, gitConfig, repoUrl } from "@/lib/shared";
 
 export const revalidate = false;
@@ -299,17 +309,36 @@ function buildToc(entries: ChangelogEntry[]): TOCItemType[] {
   return toc;
 }
 
+function VerifiedIcon({ label }: { label: string }) {
+  return (
+    <span className="group/verified relative inline-flex items-center">
+      <IconRosetteDiscountCheck
+        aria-label={label}
+        className="size-4 text-emerald-600 dark:text-emerald-500"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border bg-fd-popover px-2.5 py-1 font-sans text-xs font-medium text-fd-popover-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/verified:visible group-hover/verified:opacity-100"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
 function ReleaseArticle({
   release,
   isLatest,
+  meta,
 }: {
   release: ChangelogRelease;
   isLatest: boolean;
+  meta?: GitHubReleaseMeta;
 }) {
   return (
     <article
       id={release.id}
-      className="scroll-mt-24 grid gap-4 border-b pb-12 last:border-b-0 last:pb-0 md:grid-cols-[12rem_1fr] md:gap-8"
+      className="scroll-mt-24 grid gap-4 border-b pb-12 last:border-b-0 last:pb-0 md:grid-cols-[12.5rem_1fr] md:gap-8"
     >
       <div className="flex flex-col items-start gap-2 md:sticky md:top-24 md:self-start">
         <div className="flex flex-wrap items-center gap-2">
@@ -322,17 +351,17 @@ function ReleaseArticle({
             </a>
           </h2>
           {release.unreleased && (
-            <span className="rounded-md border border-dashed px-1.5 py-0.5 font-mono text-[11px] font-medium text-fd-muted-foreground">
+            <span className="rounded-full border border-dashed border-fd-muted-foreground/50 px-2 py-0.5 font-mono text-xs font-medium text-fd-muted-foreground">
               Upcoming
             </span>
           )}
           {!release.unreleased && isPrerelease(release.version) && (
-            <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="rounded-full border border-amber-600/40 bg-amber-500/10 px-2 py-0.5 font-mono text-xs font-medium text-amber-700 dark:border-amber-500/40 dark:text-amber-400">
               Pre-release
             </span>
           )}
           {isLatest && (
-            <span className="rounded-md bg-fd-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-fd-primary">
+            <span className="rounded-full border border-emerald-600/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-400">
               Latest
             </span>
           )}
@@ -341,22 +370,89 @@ function ReleaseArticle({
         {release.date && (
           <time
             dateTime={release.date}
-            className="font-mono text-xs text-fd-muted-foreground"
+            className="font-mono text-[13px] text-fd-muted-foreground"
           >
             {formatDate(release.date)}
           </time>
         )}
 
-        {release.compareUrl && (
-          <a
-            href={release.compareUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1 text-xs text-fd-muted-foreground transition-colors hover:text-fd-foreground"
-          >
-            {release.unreleased ? "Compare on GitHub" : "View release"}
-            <IconExternalLink aria-hidden="true" className="size-3" />
-          </a>
+        {release.unreleased ? (
+          release.compareUrl && (
+            <a
+              href={release.compareUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="mt-1 inline-flex items-center gap-1.5 text-sm text-fd-muted-foreground transition-colors hover:text-fd-foreground"
+            >
+              <IconGitCompare aria-hidden="true" className="size-4" />
+              Compare
+            </a>
+          )
+        ) : (
+          <div className="mt-1 flex flex-col items-start gap-2 text-sm text-fd-muted-foreground">
+            {meta?.immutable && (
+              <span className="inline-flex items-center gap-1.5">
+                <IconLock aria-hidden="true" className="size-4" />
+                Immutable
+              </span>
+            )}
+            <a
+              href={`${repoUrl}/releases/tag/${release.id}`}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1.5 font-mono transition-colors hover:text-fd-foreground"
+            >
+              <IconTag aria-hidden="true" className="size-4" />
+              {release.id}
+              {meta?.tagVerified && (
+                <VerifiedIcon label="Verified tag signature" />
+              )}
+            </a>
+            {meta?.commitSha && (
+              <a
+                href={`${repoUrl}/commit/${meta.commitSha}`}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 font-mono transition-colors hover:text-fd-foreground"
+              >
+                <IconGitCommit aria-hidden="true" className="size-4" />
+                {meta.commitSha.slice(0, 7)}
+                {meta.commitVerified && (
+                  <VerifiedIcon label="Verified commit signature" />
+                )}
+              </a>
+            )}
+            {release.compareUrl?.includes("/compare/") && (
+              <a
+                href={release.compareUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
+              >
+                <IconGitCompare aria-hidden="true" className="size-4" />
+                Compare
+              </a>
+            )}
+            {meta?.attestationUrl || meta?.runUrl ? (
+              <a
+                href={meta.attestationUrl ?? meta.runUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
+              >
+                <IconCertificate aria-hidden="true" className="size-4" />
+                Provenance
+              </a>
+            ) : (
+              <Link
+                href="/docs/installation#verify-a-release"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
+              >
+                <IconCertificate aria-hidden="true" className="size-4" />
+                Provenance
+              </Link>
+            )}
+          </div>
         )}
       </div>
 
@@ -379,7 +475,10 @@ function ReleaseArticle({
 }
 
 export default async function ChangelogPage() {
-  const releases = await getChangelog();
+  const [releases, metaMap] = await Promise.all([
+    getChangelog(),
+    getGitHubReleaseMeta(),
+  ]);
   const latestReleasedId = findLatestRelease(releases)?.id;
   const entries = groupReleases(releases);
   const toc = buildToc(entries);
@@ -404,7 +503,7 @@ export default async function ChangelogPage() {
                 rel="noreferrer noopener"
                 className="inline-flex items-center gap-1.5 rounded-full border bg-fd-card px-3.5 py-1.5 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
               >
-                <IconTag aria-hidden="true" className="size-4" />
+                <IconTags aria-hidden="true" className="size-4" />
                 GitHub Releases
                 <IconExternalLink aria-hidden="true" className="size-3.5" />
               </a>
@@ -494,6 +593,7 @@ export default async function ChangelogPage() {
                                 key={release.id}
                                 release={release}
                                 isLatest={release.id === latestReleasedId}
+                                meta={metaMap.get(release.id)}
                               />
                             ))}
                           </div>
@@ -503,6 +603,7 @@ export default async function ChangelogPage() {
                           key={child.release.id}
                           release={child.release}
                           isLatest={child.release.id === latestReleasedId}
+                          meta={metaMap.get(child.release.id)}
                         />
                       )
                     )}
@@ -513,6 +614,7 @@ export default async function ChangelogPage() {
                   key={entry.release.id}
                   release={entry.release}
                   isLatest={entry.release.id === latestReleasedId}
+                  meta={metaMap.get(entry.release.id)}
                 />
               )
             )}
