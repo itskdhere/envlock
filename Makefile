@@ -1,6 +1,6 @@
 BINARY_NAME ?= envlock
 ALIAS_NAME ?= el
-# Bump in each release commit, then run `make winres`.
+# Updated by `make bump VERSION=X.Y.Z` (also regenerates winres).
 RELEASE_VERSION := 0.11.0
 VERSION ?= $(or $(shell git describe --tags --always),$(RELEASE_VERSION))
 COMMIT ?= $(or $(shell git rev-parse --short HEAD),dev)
@@ -19,9 +19,15 @@ LDFLAGS := -s -w \
 
 WINRES := go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64,arm64
 
-.PHONY: all build test release clean winres
+.PHONY: all build test release clean winres bump
 
 all: build
+
+# Bump version across the repo, promote CHANGELOG.md [Unreleased], and regenerate winres.
+# Optional: DATE=YYYY-MM-DD (defaults to today).
+bump:
+	go run scripts/bump.go $(if $(DATE),--date $(DATE)) $(VERSION)
+	$(MAKE) winres
 
 # Regenerate the committed Windows resources after changing winres/ or RELEASE_VERSION.
 winres:
