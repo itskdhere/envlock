@@ -47,3 +47,17 @@ jobs:
       - name: Check Windows resources are up to date
         if: runner.os == 'Linux'
         run: make winres && git diff --exit-code -- '*.syso'
+
+      - name: Check version consistency
+        if: runner.os == 'Linux'
+        run: |
+          make_ver=$(sed -n 's/^RELEASE_VERSION[[:space:]]*:=[[:space:]]*\([0-9.]*\).*/\1/p' Makefile)
+          go_ver=$(sed -n 's/^[[:space:]]*Version[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' cmd/version.go)
+          changelog_ver=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -n 1)
+          echo "Makefile:     $make_ver"
+          echo "cmd/version:  $go_ver"
+          echo "CHANGELOG.md: $changelog_ver"
+          test -n "$make_ver" && test "$make_ver" = "$go_ver" && test "$make_ver" = "$changelog_ver" || {
+            echo "::error::Version mismatch across Makefile, cmd/version.go, and CHANGELOG.md"
+            exit 1
+          }
