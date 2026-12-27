@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-27
+
 ### Added
 
 - Optional authenticated recipient names in `env.lock` (`version: 1`, `name` field with `omitempty`): `recipient add --name` (`-n`), `recipient name <pubkey|name> <new-name>` (`--clear`), and `recipient rm <pubkey|name>`, shown in `recipient ls`, `whoami`, and warnings/trust prompts. Vaults without names stay compatible with older releases; once a name is set, `<= v0.11.0` clients must upgrade.
@@ -219,7 +221,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Envelope schema, atomic file I/O, permission handling, and CLI UI styling.
 - Cross-platform release packaging, install scripts (`install.sh` and `install.ps1`), and GitHub Actions CI and release workflows.
 
-[Unreleased]: https://github.com/itskdhere/envlock/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/itskdhere/envlock/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/itskdhere/envlock/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/itskdhere/envlock/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/itskdhere/envlock/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/itskdhere/envlock/compare/v0.8.0...v0.9.0

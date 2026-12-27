@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install EnvLock
-        run: curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.11.0 bash
+        run: curl -fsSL https://envlock.itskdhere.com/install | ENVLOCK_VERSION=v0.12.0 bash
       - name: Test
         run: envlock run -- npm test
         env:

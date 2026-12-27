@@ -1,7 +1,7 @@
 BINARY_NAME ?= envlock
 ALIAS_NAME ?= el
 # Updated by `make bump VERSION=X.Y.Z` (also regenerates winres).
-RELEASE_VERSION := 0.11.0
+RELEASE_VERSION := 0.12.0
 VERSION ?= $(or $(shell git describe --tags --always),$(RELEASE_VERSION))
 COMMIT ?= $(or $(shell git rev-parse --short HEAD),dev)
 BUILD_DIR ?= bin

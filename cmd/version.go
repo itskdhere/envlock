@@ -9,7 +9,7 @@ import (
 
 var (
 	// Version info set by compiler -ldflags
-	Version = "0.11.0"
+	Version = "0.12.0"
 	Commit  = "dev"
 )
 
