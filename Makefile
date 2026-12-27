@@ -50,7 +50,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)/tmp_linux_amd64
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) $(DIST_DIR)/tmp_linux_amd64/$(ALIAS_NAME)
-	cp README.md LICENSE $(DIST_DIR)/tmp_linux_amd64/
+	cp README.md LICENSE CHANGELOG.md $(DIST_DIR)/tmp_linux_amd64/
 	cp $(BUILD_DIR)/notices/linux.txt $(DIST_DIR)/tmp_linux_amd64/THIRD_PARTY_LICENSES.txt
 	cp $(DIST_DIR)/tmp_linux_amd64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-linux-amd64
 	tar -czf $(DIST_DIR)/$(BINARY_NAME)_$(VERSION)_linux_amd64.tar.gz -C $(DIST_DIR)/tmp_linux_amd64 .
@@ -60,7 +60,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)/tmp_linux_arm64
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) $(DIST_DIR)/tmp_linux_arm64/$(ALIAS_NAME)
-	cp README.md LICENSE $(DIST_DIR)/tmp_linux_arm64/
+	cp README.md LICENSE CHANGELOG.md $(DIST_DIR)/tmp_linux_arm64/
 	cp $(BUILD_DIR)/notices/linux.txt $(DIST_DIR)/tmp_linux_arm64/THIRD_PARTY_LICENSES.txt
 	cp $(DIST_DIR)/tmp_linux_arm64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-linux-arm64
 	tar -czf $(DIST_DIR)/$(BINARY_NAME)_$(VERSION)_linux_arm64.tar.gz -C $(DIST_DIR)/tmp_linux_arm64 .
@@ -70,7 +70,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)/tmp_darwin_arm64
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) $(DIST_DIR)/tmp_darwin_arm64/$(ALIAS_NAME)
-	cp README.md LICENSE $(DIST_DIR)/tmp_darwin_arm64/
+	cp README.md LICENSE CHANGELOG.md $(DIST_DIR)/tmp_darwin_arm64/
 	cp $(BUILD_DIR)/notices/darwin.txt $(DIST_DIR)/tmp_darwin_arm64/THIRD_PARTY_LICENSES.txt
 	cp $(DIST_DIR)/tmp_darwin_arm64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-darwin-arm64
 	tar -czf $(DIST_DIR)/$(BINARY_NAME)_$(VERSION)_darwin_arm64.tar.gz -C $(DIST_DIR)/tmp_darwin_arm64 .
@@ -80,7 +80,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)/tmp_darwin_amd64
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) .
 	cp $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) $(DIST_DIR)/tmp_darwin_amd64/$(ALIAS_NAME)
-	cp README.md LICENSE $(DIST_DIR)/tmp_darwin_amd64/
+	cp README.md LICENSE CHANGELOG.md $(DIST_DIR)/tmp_darwin_amd64/
 	cp $(BUILD_DIR)/notices/darwin.txt $(DIST_DIR)/tmp_darwin_amd64/THIRD_PARTY_LICENSES.txt
 	cp $(DIST_DIR)/tmp_darwin_amd64/$(BINARY_NAME) $(DIST_DIR)/$(BINARY_NAME)-darwin-amd64
 	tar -czf $(DIST_DIR)/$(BINARY_NAME)_$(VERSION)_darwin_amd64.tar.gz -C $(DIST_DIR)/tmp_darwin_amd64 .
@@ -93,7 +93,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)/tmp_windows_amd64
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe .
 	cp $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe $(DIST_DIR)/tmp_windows_amd64/$(ALIAS_NAME).exe
-	cp README.md LICENSE $(DIST_DIR)/tmp_windows_amd64/
+	cp README.md LICENSE CHANGELOG.md $(DIST_DIR)/tmp_windows_amd64/
 	cp $(BUILD_DIR)/notices/windows.txt $(DIST_DIR)/tmp_windows_amd64/THIRD_PARTY_LICENSES.txt
 	cp $(DIST_DIR)/tmp_windows_amd64/$(BINARY_NAME).exe $(DIST_DIR)/$(BINARY_NAME)-windows-amd64.exe
 	(cd $(DIST_DIR)/tmp_windows_amd64 && zip -r ../$(BINARY_NAME)_$(VERSION)_windows_amd64.zip .)
@@ -103,7 +103,7 @@ release: clean
 	@mkdir -p $(DIST_DIR)/tmp_windows_arm64
 	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe .
 	cp $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe $(DIST_DIR)/tmp_windows_arm64/$(ALIAS_NAME).exe
-	cp README.md LICENSE $(DIST_DIR)/tmp_windows_arm64/
+	cp README.md LICENSE CHANGELOG.md $(DIST_DIR)/tmp_windows_arm64/
 	cp $(BUILD_DIR)/notices/windows.txt $(DIST_DIR)/tmp_windows_arm64/THIRD_PARTY_LICENSES.txt
 	cp $(DIST_DIR)/tmp_windows_arm64/$(BINARY_NAME).exe $(DIST_DIR)/$(BINARY_NAME)-windows-arm64.exe
 	(cd $(DIST_DIR)/tmp_windows_arm64 && zip -r ../$(BINARY_NAME)_$(VERSION)_windows_arm64.zip .)

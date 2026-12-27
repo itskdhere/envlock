@@ -44,9 +44,36 @@ jobs:
             echo "Release $GITHUB_REF_NAME already exists, updating release assets..."
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* \
-              --title "$GITHUB_REF_NAME" \
-              --generate-notes
+            V="${GITHUB_REF_NAME#v}"
+            NOTES_FILE="$(mktemp)"
+            trap 'rm -f "$NOTES_FILE"' EXIT
+            awk -v ver="$V" '
+              BEGIN { prefix = "## [" ver "]" }
+              index($0, prefix) == 1 && (length($0) == length(prefix) || substr($0, length(prefix) + 1, 1) == " ") {
+                in_section = 1
+                next
+              }
+              in_section && /^## \[/ { exit }
+              in_section && /^\[[^]]+\]: / { exit }
+              in_section { lines[++n] = $0 }
+              END {
+                start = 1
+                while (start <= n && lines[start] ~ /^[ \t\r]*$/) start++
+                end = n
+                while (end >= start && lines[end] ~ /^[ \t\r]*$/) end--
+                for (i = start; i <= end; i++) print lines[i]
+              }
+            ' CHANGELOG.md > "$NOTES_FILE"
+
+            if [ -s "$NOTES_FILE" ]; then
+              gh release create "$GITHUB_REF_NAME" dist/* \
+                --title "$GITHUB_REF_NAME" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$GITHUB_REF_NAME" dist/* \
+                --title "$GITHUB_REF_NAME" \
+                --generate-notes
+            fi
           fi
 
       - name: Update Homebrew formula
