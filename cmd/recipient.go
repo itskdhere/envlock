@@ -196,7 +196,8 @@ Pass --clear with a single argument to remove a recipient's name.`,
 				return err
 			}
 		}
-		return forEachTarget(lockFileOf, func(paths env.Paths) error {
+		matched := false
+		err := forEachTarget(lockFileOf, func(paths env.Paths) error {
 			lockFile := paths.LockFile
 			var targetPub, oldName string
 			err := editRecipients(lockFile, "", func(keys []string, names map[string]string, _ string) ([]string, error) {
@@ -209,6 +210,7 @@ Pass --clear with a single argument to remove a recipient's name.`,
 					}
 					return nil, err
 				}
+				matched = true
 				if !slices.Contains(keys, targetPub) {
 					if flagRecursive {
 						return nil, errRecipientUnchanged
@@ -254,6 +256,13 @@ Pass --clear with a single argument to remove a recipient's name.`,
 			fmt.Println(commitHint(lockFile))
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		if flagRecursive && !strings.HasPrefix(args[0], "el_pub_") && !matched {
+			return fmt.Errorf("no recipient named %q found in any lock file", args[0])
+		}
+		return nil
 	},
 }
 
@@ -267,7 +276,8 @@ The removed key still decrypts older env.lock versions in Git history and alread
 had the plaintext, so rotate the secrets it could read.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return forEachTarget(lockFileOf, func(paths env.Paths) error {
+		matched := false
+		err := forEachTarget(lockFileOf, func(paths env.Paths) error {
 			lockFile := paths.LockFile
 			var removedPub, removedName string
 			err := editRecipients(lockFile, "", func(keys []string, names map[string]string, self string) ([]string, error) {
@@ -279,6 +289,7 @@ had the plaintext, so rotate the secrets it could read.`,
 					}
 					return nil, err
 				}
+				matched = true
 				i := slices.Index(keys, target)
 				if i < 0 {
 					removedPub = target
@@ -317,6 +328,13 @@ had the plaintext, so rotate the secrets it could read.`,
 			fmt.Println(commitHint(lockFile))
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		if flagRecursive && !strings.HasPrefix(args[0], "el_pub_") && !matched {
+			return fmt.Errorf("no recipient named %q found in any lock file", args[0])
+		}
+		return nil
 	},
 }
 

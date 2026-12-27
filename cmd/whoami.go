@@ -42,7 +42,6 @@ with --all).`,
 		if err != nil {
 			return err
 		}
-		vs := inspectVault(paths.LockFile)
 		piped := !isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd())
 
 		if flagWhoamiAll {
@@ -51,9 +50,9 @@ with --all).`,
 				return err
 			}
 			if piped {
-				return printWhoamiAllPiped(os.Stdout, entries)
+				return printWhoamiAllPiped(os.Stdout, os.Stderr, entries)
 			}
-			printWhoamiAll(os.Stdout, entries, vs)
+			printWhoamiAll(os.Stdout, entries, inspectVault(paths.LockFile))
 			return nil
 		}
 
@@ -65,7 +64,7 @@ with --all).`,
 			fmt.Println(rk.pubStr)
 			return nil
 		}
-		printWhoamiDetails(os.Stdout, rk, vs, listOtherKeyCandidates(rk.pubStr, rk.source))
+		printWhoamiDetails(os.Stdout, rk, inspectVault(paths.LockFile), otherDiscoveredKeys(rk.pubStr, rk.source))
 		return nil
 	},
 }
@@ -127,11 +126,32 @@ func printWhoamiDetails(w io.Writer, rk *resolvedKey, vs vaultAuthStatus, shadow
 	}
 }
 
+func otherDiscoveredKeys(activePubKey, activeSource string) []keyCandidate {
+	entries, err := discoverAllKeySources("")
+	if err != nil {
+		return nil
+	}
+	var others []keyCandidate
+	for _, e := range entries {
+		if e.source == activeSource || (e.err == nil && e.pubStr == activePubKey) {
+			continue
+		}
+		others = append(others, keyCandidate{pubStr: e.pubStr, source: e.source, path: e.path})
+	}
+	return others
+}
+
 func printWhoamiAll(w io.Writer, entries []discoveredKey, vs vaultAuthStatus) {
 	if len(entries) == 1 {
 		fmt.Fprintf(w, "%s\n", ui.Bold("Found 1 key:"))
 	} else {
 		fmt.Fprintf(w, "%s %s\n", ui.Bold(fmt.Sprintf("Found %d keys", len(entries))), ui.Subtle("(first one is used):"))
+	}
+	switch {
+	case !vs.exists && (flagEnv != "" || flagFile != ""):
+		fmt.Fprintf(w, "%s %s — %s\n", ui.Bold("Vault:"), vs.lockFile, ui.Subtle("not found"))
+	case vs.exists && vs.err != nil:
+		fmt.Fprintf(w, "%s %s — unreadable: %v\n", ui.Bold("Vault:"), vs.lockFile, vs.err)
 	}
 
 	for i, e := range entries {
@@ -172,11 +192,20 @@ func printWhoamiAll(w io.Writer, entries []discoveredKey, vs vaultAuthStatus) {
 	}
 }
 
-func printWhoamiAllPiped(w io.Writer, entries []discoveredKey) error {
+func printWhoamiAllPiped(w, errW io.Writer, entries []discoveredKey) error {
 	seen := make(map[string]bool)
+	var warnings []string
 	count := 0
-	for _, e := range entries {
-		if e.err != nil || e.pubStr == "" || seen[e.pubStr] {
+	for i, e := range entries {
+		if e.err != nil {
+			if i == 0 {
+				warnings = append(warnings, ui.Warning("Active key %s is invalid: %v", e.source, e.err))
+			} else {
+				warnings = append(warnings, ui.Warning("Skipping invalid key %s: %v", e.source, e.err))
+			}
+			continue
+		}
+		if e.pubStr == "" || seen[e.pubStr] {
 			continue
 		}
 		seen[e.pubStr] = true
@@ -190,6 +219,9 @@ func printWhoamiAllPiped(w io.Writer, entries []discoveredKey) error {
 			}
 		}
 		return errors.New("no valid private key found")
+	}
+	for _, msg := range warnings {
+		fmt.Fprintln(errW, msg)
 	}
 	return nil
 }

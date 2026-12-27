@@ -118,8 +118,12 @@ func resolvePrivateKeyWithSource(keyFileFlag string) (raw string, source string,
 	}
 
 	if privGlobal, _, err := GlobalKeyPaths(); err == nil {
-		if data, err := os.ReadFile(privGlobal); err == nil {
+		data, err := os.ReadFile(privGlobal)
+		if err == nil {
 			return strings.TrimSpace(string(data)), fmt.Sprintf("%s (global)", privGlobal), privGlobal, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", "", "", fmt.Errorf("failed to read global private key %q: %w", privGlobal, err)
 		}
 	}
 

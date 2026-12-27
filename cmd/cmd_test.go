@@ -1837,6 +1837,57 @@ func TestWhoamiCommand(t *testing.T) {
 		if strings.Contains(pipedOut, "el_sec_") {
 			t.Fatal("whoami --all must never print private keys")
 		}
+
+		var outBuf, errBuf bytes.Buffer
+		if err := printWhoamiAllPiped(&outBuf, &errBuf, entries); err != nil {
+			t.Fatalf("printWhoamiAllPiped failed: %v", err)
+		}
+		if strings.Join(strings.Fields(outBuf.String()), ",") != localPubStr+","+globalPubStr {
+			t.Fatalf("expected valid keys on stdout, got: %q", outBuf.String())
+		}
+		if !strings.Contains(errBuf.String(), "Active key ENVLOCK_KEY is invalid") {
+			t.Fatalf("expected invalid active key warning on stderr, got: %q", errBuf.String())
+		}
+
+		outBuf.Reset()
+		errBuf.Reset()
+		if err := printWhoamiAllPiped(&outBuf, &errBuf, entries[:1]); err == nil || errBuf.Len() != 0 {
+			t.Fatalf("expected error without duplicate stderr warning when no valid key exists, got err=%v stderr=%q", err, errBuf.String())
+		}
+
+		flagEnv = "prod"
+		buf.Reset()
+		printWhoamiAll(&buf, entries[1:], inspectVault("env.prod.lock"))
+		if !strings.Contains(buf.String(), "Vault: env.prod.lock — not found") {
+			t.Fatalf("expected missing vault status in whoami --all, got:\n%s", buf.String())
+		}
+		flagEnv = ""
+
+		buf.Reset()
+		printWhoamiAll(&buf, entries[1:], vaultAuthStatus{lockFile: "env.lock", exists: true, err: errors.New("bad json")})
+		if !strings.Contains(buf.String(), "Vault: env.lock — unreadable: bad json") {
+			t.Fatalf("expected unreadable vault status in whoami --all, got:\n%s", buf.String())
+		}
+
+		_ = os.WriteFile(privGlobal, []byte("invalid-key"), 0600)
+		others := otherDiscoveredKeys(localPubStr, "./envlock.key (local)")
+		if len(others) != 1 || others[0].path != privGlobal {
+			t.Fatalf("expected invalid shadowed global key in otherDiscoveredKeys, got: %+v", others)
+		}
+	})
+
+	t.Run("resolvePrivateKeyWithSource surfaces non-missing global key read errors", func(t *testing.T) {
+		inTempProject(t)
+		privGlobal, _, err := GlobalKeyPaths()
+		if err != nil {
+			t.Fatalf("GlobalKeyPaths failed: %v", err)
+		}
+		if err := os.MkdirAll(privGlobal, 0700); err != nil {
+			t.Fatalf("MkdirAll failed: %v", err)
+		}
+		if _, err := ResolvePrivateKey(""); err == nil || !strings.Contains(err.Error(), "failed to read global private key") {
+			t.Fatalf("expected global key read error, got: %v", err)
+		}
 	})
 }
 
@@ -2048,10 +2099,76 @@ func TestRecipientNames(t *testing.T) {
 		if err := recipientNameCmd.RunE(recipientNameCmd, []string{"dup", "unique"}); err == nil || !strings.Contains(err.Error(), "multiple recipients share the name") {
 			t.Fatalf("expected recursive name to fail on ambiguous name, got: %v", err)
 		}
-		if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"missing"}); err != nil {
-			t.Fatalf("expected recursive rm to skip missing name, got: %v", err)
+		if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"missing"}); err == nil || !strings.Contains(err.Error(), `no recipient named "missing" found in any lock file`) {
+			t.Fatalf("expected recursive rm to error when no vault matches name, got: %v", err)
+		}
+		if err := recipientNameCmd.RunE(recipientNameCmd, []string{"missing", "other"}); err == nil || !strings.Contains(err.Error(), `no recipient named "missing" found in any lock file`) {
+			t.Fatalf("expected recursive name to error when no vault matches name, got: %v", err)
 		}
 		flagRecursive = false
+	})
+
+	t.Run("recursive rm succeeds when name matches at least one vault", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		rk := &resolvedKey{key: alice, pubStr: alicePubStr, source: "ENVLOCK_KEY"}
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		if _, err := sealVaultNamedWithSigner("app1/env.lock", []byte("A=1\n"), []string{alicePubStr, bobPubStr}, map[string]string{bobPubStr: "bob"}, rk); err != nil {
+			t.Fatalf("seal app1 failed: %v", err)
+		}
+		if _, err := sealVaultNamedWithSigner("app2/env.lock", []byte("A=2\n"), []string{alicePubStr}, nil, rk); err != nil {
+			t.Fatalf("seal app2 failed: %v", err)
+		}
+
+		flagRecursive = true
+		flagRecipientForce = true
+		if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"bob"}); err != nil {
+			t.Fatalf("expected recursive rm to succeed when one vault matches, got: %v", err)
+		}
+		flagRecursive = false
+		flagRecipientForce = false
+
+		v1, _ := vault.ReadVault("app1/env.lock")
+		if len(v1.Recipients) != 1 {
+			t.Fatalf("expected bob removed from app1, got %d recipients", len(v1.Recipients))
+		}
+	})
+
+	t.Run("untrusted signer error puts key before self-named label", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		mallory, malloryPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		malloryPubStr := crypto.FormatPublicKey(malloryPub)
+
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("initial push failed: %v", err)
+		}
+
+		malloryRK := &resolvedKey{key: mallory, pubStr: malloryPubStr, source: "ENVLOCK_KEY"}
+		names := map[string]string{malloryPubStr: "alice"}
+		if _, err := sealVaultNamedWithSigner("env.lock", []byte("FOO=2\n"), []string{alicePubStr, malloryPubStr}, names, malloryRK); err != nil {
+			t.Fatalf("mallory seal failed: %v", err)
+		}
+		if err := rememberRecipients("env.lock", []string{alicePubStr}); err != nil {
+			t.Fatalf("rememberRecipients failed: %v", err)
+		}
+
+		err := pullCmd.RunE(pullCmd, nil)
+		expected := malloryPubStr + " (self-named alice)"
+		if err == nil || !strings.Contains(err.Error(), expected) {
+			t.Fatalf("expected untrusted signer error containing %q, got: %v", expected, err)
+		}
 	})
 
 	t.Run("rejects explicit empty --name on recipient add", func(t *testing.T) {
