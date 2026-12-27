@@ -228,6 +228,34 @@ func TestPullOverwriteProtection(t *testing.T) {
 	}
 }
 
+func TestPrintEnvDiffSummaryPullPerspective(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+
+	local := []byte("SHARED=old\nLOCAL_ONLY=1\n")
+	remote := []byte("SHARED=new\nREMOTE_ONLY=2\n")
+
+	out := captureStdout(t, func() {
+		printEnvDiffSummary(local, remote)
+	})
+
+	wantLines := []string{
+		"  + REMOTE_ONLY (add from vault)",
+		"  ~ SHARED (overwrite from vault)",
+		"  - LOCAL_ONLY (remove, local only)",
+	}
+	want := strings.Join(wantLines, "\n") + "\n"
+	if out != want {
+		t.Fatalf("diff summary =\n%q\nwant:\n%q", out, want)
+	}
+
+	formattingOut := captureStdout(t, func() {
+		printEnvDiffSummary([]byte("A=1\n"), []byte("# comment\nA=1\n"))
+	})
+	if !strings.Contains(formattingOut, "comments, whitespace, or formatting") {
+		t.Fatalf("expected formatting-only message, got %q", formattingOut)
+	}
+}
+
 func TestRecipientListIsAuthenticated(t *testing.T) {
 	tempDir := inTempProject(t)
 

@@ -42,7 +42,7 @@ func pull(paths env.Paths) error {
 	if existing, err := env.ReadEnvFile(paths.EnvFile); err == nil {
 		defer crypto.WipeBytes(existing)
 		if !bytes.Equal(existing, decrypted) && !flagPullForce {
-			fmt.Println(ui.Warning("Local %s has changes differing from %s", paths.EnvFile, paths.LockFile))
+			fmt.Println(ui.Warning("Local %s differs from %s — pulling will apply:", paths.EnvFile, paths.LockFile))
 			printEnvDiffSummary(existing, decrypted)
 			if !confirm("Overwrite local .env?") {
 				return errors.New("pull aborted: local changes preserved")
@@ -70,15 +70,15 @@ func printEnvDiffSummary(local, remote []byte) {
 	}
 
 	var added, removed, modified []string
-	for k, vLocal := range localVars {
-		if vRemote, ok := remoteVars[k]; !ok {
+	for k, vRemote := range remoteVars {
+		if vLocal, ok := localVars[k]; !ok {
 			added = append(added, k)
 		} else if vLocal != vRemote {
 			modified = append(modified, k)
 		}
 	}
-	for k := range remoteVars {
-		if _, ok := localVars[k]; !ok {
+	for k := range localVars {
+		if _, ok := remoteVars[k]; !ok {
 			removed = append(removed, k)
 		}
 	}
@@ -93,13 +93,13 @@ func printEnvDiffSummary(local, remote []byte) {
 	}
 
 	for _, k := range added {
-		fmt.Printf("  %s %s %s\n", lipgloss.NewStyle().Foreground(ui.SuccessColor).Render("+"), ui.Bold(k), ui.Subtle("(added locally)"))
+		fmt.Printf("  %s %s %s\n", lipgloss.NewStyle().Foreground(ui.SuccessColor).Render("+"), ui.Bold(k), ui.Subtle("(add from vault)"))
 	}
 	for _, k := range modified {
-		fmt.Printf("  %s %s %s\n", lipgloss.NewStyle().Foreground(ui.WarningColor).Render("~"), ui.Bold(k), ui.Subtle("(modified locally)"))
+		fmt.Printf("  %s %s %s\n", lipgloss.NewStyle().Foreground(ui.WarningColor).Render("~"), ui.Bold(k), ui.Subtle("(overwrite from vault)"))
 	}
 	for _, k := range removed {
-		fmt.Printf("  %s %s %s\n", lipgloss.NewStyle().Foreground(ui.ErrorColor).Render("-"), ui.Bold(k), ui.Subtle("(missing locally / in vault)"))
+		fmt.Printf("  %s %s %s\n", lipgloss.NewStyle().Foreground(ui.ErrorColor).Render("-"), ui.Bold(k), ui.Subtle("(remove, local only)"))
 	}
 }
 
