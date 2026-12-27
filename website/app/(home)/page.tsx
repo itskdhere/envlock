@@ -11,9 +11,9 @@ import {
 } from "@tabler/icons-react";
 import Github from "@thesvg/react/github";
 import Go from "@thesvg/react/go";
+import { getLatestVersion } from "@/lib/changelog";
 import {
   appName,
-  appVersion,
   gitConfig,
   repoUrl,
   siteDescription,
@@ -84,6 +84,8 @@ const websiteJsonLd = {
 };
 
 export default function HomePage() {
+  const appVersion = getLatestVersion();
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 pb-8 md:pb-12">
       <script

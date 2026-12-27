@@ -2,7 +2,8 @@ import type { BaseLayoutProps, LinkItemType } from "fumadocs-ui/layouts/shared";
 import Link from "next/link";
 import { IconHistory, IconMcp } from "@tabler/icons-react";
 import Github from "@thesvg/react/github";
-import { appName, appVersion, gitConfig, repoUrl } from "./shared";
+import { getLatestVersion } from "./changelog";
+import { appName, gitConfig, repoUrl } from "./shared";
 
 const githubIcon = (
   <Github aria-hidden="true" className="size-4.5 [&_path]:fill-current" />
@@ -18,6 +19,8 @@ export const githubIconLink: LinkItemType = {
 };
 
 export function baseOptions({ showVersion = true } = {}): BaseLayoutProps {
+  const appVersion = showVersion ? getLatestVersion() : null;
+
   return {
     nav: {
       title: (

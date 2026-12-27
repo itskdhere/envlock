@@ -160,13 +160,6 @@ func buildEdits(releaseDate string, allowEmpty bool) []fileEdit {
 			}),
 		},
 		{
-			path:    filepath.FromSlash("website/lib/shared.ts"),
-			summary: "appVersion",
-			apply: replaceExact(func(oldVer, newVer string) []stringPair {
-				return []stringPair{{`export const appVersion = "v` + oldVer + `";`, `export const appVersion = "v` + newVer + `";`}}
-			}),
-		},
-		{
 			path:    "README.md",
 			summary: "ENVLOCK_VERSION examples",
 			apply:   replaceEnvlockVersionExamples(),

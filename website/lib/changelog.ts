@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+
+const CHANGELOG_PATH = path.resolve(process.cwd(), "..", "CHANGELOG.md");
 
 export interface ChangelogSection {
   title: string;
@@ -96,7 +99,15 @@ export function parseChangelog(markdown: string): ChangelogRelease[] {
 }
 
 export async function getChangelog(): Promise<ChangelogRelease[]> {
-  const filePath = path.resolve(process.cwd(), "..", "CHANGELOG.md");
-  const raw = await readFile(filePath, "utf8");
+  const raw = await readFile(CHANGELOG_PATH, "utf8");
   return parseChangelog(raw);
+}
+
+export function getLatestVersion(): string {
+  const raw = readFileSync(CHANGELOG_PATH, "utf8");
+  const latest = parseChangelog(raw).find((r) => !r.unreleased);
+  if (!latest) {
+    throw new Error("No released version found in CHANGELOG.md");
+  }
+  return latest.id;
 }
