@@ -339,11 +339,16 @@ function ReleaseArticle({
 }) {
   return (
     <article
-      id={release.id}
-      className={`scroll-mt-24 grid gap-4 md:grid-cols-[12.5rem_1fr] md:gap-8 ${
+      className={`relative grid gap-4 md:grid-cols-[12.5rem_1fr] md:gap-8 ${
         showBorder ? "border-b pb-12 last:border-b-0 last:pb-0" : ""
       }`}
     >
+      {/* Keep the anchor non-sticky and heading-sized so Fumadocs' 0.9 IntersectionObserver ratio triggers reliably. */}
+      <span
+        id={release.id}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-5 scroll-mt-24"
+      />
       <div className="flex flex-col items-start gap-2 md:sticky md:top-24 md:self-start">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-xl leading-none">
@@ -562,14 +567,17 @@ export default async function ChangelogPage() {
               return entry.kind === "major" ? (
                 <section
                   key={entry.id}
-                  id={entry.id}
-                  className={`scroll-mt-24 flex flex-col gap-10 ${
+                  aria-labelledby={entry.id}
+                  className={`flex flex-col gap-10 ${
                     nextIsMajor
                       ? ""
                       : "border-b pb-12 last:border-b-0 last:pb-0"
                   }`}
                 >
-                  <div className="flex items-center gap-3 font-mono text-sm font-medium text-fd-foreground/80">
+                  <div
+                    id={entry.id}
+                    className="scroll-mt-24 flex items-center gap-3 font-mono text-sm font-medium text-fd-foreground/80"
+                  >
                     <a
                       href={`#${entry.id}`}
                       className="transition-colors hover:text-fd-primary"
@@ -589,14 +597,17 @@ export default async function ChangelogPage() {
                       return child.kind === "minor" ? (
                         <section
                           key={child.id}
-                          id={child.id}
-                          className={`scroll-mt-24 flex flex-col gap-10 ${
+                          aria-labelledby={child.id}
+                          className={`flex flex-col gap-10 ${
                             nextIsMinor
                               ? ""
                               : "border-b pb-12 last:border-b-0 last:pb-0"
                           }`}
                         >
-                          <div className="flex items-center gap-3 font-mono text-xs text-fd-muted-foreground">
+                          <div
+                            id={child.id}
+                            className="scroll-mt-24 flex items-center gap-3 font-mono text-xs text-fd-muted-foreground"
+                          >
                             <a
                               href={`#${child.id}`}
                               className="transition-colors hover:text-fd-foreground"

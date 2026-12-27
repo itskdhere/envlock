@@ -73,8 +73,8 @@ const clients: Client[] = [
   {
     name: "Antigravity",
     icon: <GoogleAntigravity />,
-    text: "Add this to `~/.gemini/config/mcp_config.json` for every project, or to `.agents/mcp_config.json` for one project:",
-    code: json({ mcpServers: { "envlock-docs": { serverUrl: url } } }),
+    text: "Add this to `~/.gemini/config/mcp_config.json` for every project, or to `plugins/<name>/mcp_config.json` inside a plugin:",
+    code: json({ mcpServers: { "envlock-docs": { url } } }),
     lang: "json",
     file: "~/.gemini/config/mcp_config.json",
   },

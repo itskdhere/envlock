@@ -148,7 +148,7 @@ export default function HomePage() {
             >
               <Github
                 aria-hidden="true"
-                className="size-4 [&_path]:fill-current"
+                className="size-4 text-fd-muted-foreground [&_path]:fill-current"
               />
               View on GitHub
             </a>
