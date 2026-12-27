@@ -4,6 +4,7 @@
   "pages": [
     "init",
     "keygen",
+    "whoami",
     "push",
     "pull",
     "run",

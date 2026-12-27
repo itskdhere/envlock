@@ -42,11 +42,13 @@ EnvLock uses the first key it finds, in this order:
 
 So a local `envlock.key` always wins over your global key.
 
-To see which key is in use, run `el recipient ls` in a terminal. It shows your active key and marks it `(you)` if it has access. `el push` and `el pull` also print the key they used.
+To see which key is in use, run `el whoami` (or `el whoami --all` to list every key found on the machine). `el recipient ls` also marks your active key with `(you)` if it has access, and `el push` and `el pull` print the key they used.
 
 ## Find your public key
 
-It's in the `.pub` file next to your private key: `envlock.pub` for a local key, `default.pub` for a global one.
+Run `el whoami` (alias `el id`). It derives your full `el_pub_...` key from whichever private key is active — even if the `.pub` file is missing or your key comes from `ENVLOCK_KEY` — and never prints your private key.
+
+When piped, it outputs just the bare key (for example `el whoami | pbcopy` on macOS or `el whoami | Set-Clipboard` in PowerShell). You can also read the `.pub` file next to your private key directly (`envlock.pub` for a local key, `default.pub` for a global one).
 
 ## Use EnvLock on more than one machine
 

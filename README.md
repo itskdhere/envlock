@@ -78,13 +78,14 @@ el run -- npm start   # or run directly with secrets in memory, no .env on disk
 | :------------------ | :-------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
 | `envlock init`      | `el init`                   | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)                                               |
 | `envlock keygen`    | `el keygen`                 | Generates a Curve25519 X25519 keypair (`-l` / `--local`, `-g` / `--global`, `-o` / `--out`, `--stdout`, `-y` / `--force`)      |
+| `envlock whoami`    | `el whoami`, `id`           | Prints your active public key and vault authorization status (`-a` / `--all` to list all key sources)                          |
 | `envlock push`      | `el push`, `enc`, `encrypt` | Encrypts `.env` into `env.lock` for all authorized recipients (`-r` / `--recursive`, `-y` / `--force`)                         |
 | `envlock pull`      | `el pull`, `dec`, `decrypt` | Decrypts `env.lock` into `.env`, asking before overwriting local changes (`-r` / `--recursive`, `-y` / `--force`)              |
 | `envlock run`       | `el run`                    | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                                                  |
 | `envlock recipient` | `el recipient`, `rec`       | `list` (`ls`), `add <pubkey>`, or `remove` (`rm`) `<pubkey>` (`-r` / `--recursive` on all; `-y` / `--force` on `add`/`remove`) |
 | `envlock version`   | `el version`, `el -v`       | Prints version, commit hash, and target OS/architecture                                                                        |
 
-Common flags: `-e` / `--env <name>` and `-f` / `--file <path>` on `init`, `push`, `pull`, `run`, and `recipient`; `--key-file <path>` (or `-` for stdin) on `push`, `pull`, `run`, and `recipient` (optional for `recipient list`).
+Common flags: `-e` / `--env <name>` and `-f` / `--file <path>` on `init`, `whoami`, `push`, `pull`, `run`, and `recipient`; `--key-file <path>` (or `-` for stdin) on `whoami`, `push`, `pull`, `run`, and `recipient` (optional for `recipient list`).
 
 Shell completion (including `-e` environment names): `envlock completion bash|zsh|fish|powershell`. Set `NO_COLOR=1` for plain output.
 

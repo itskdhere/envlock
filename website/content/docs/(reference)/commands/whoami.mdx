@@ -1,0 +1,38 @@
+---
+title: el whoami
+description: Print your active public key and check its access.
+---
+
+Derives and prints the public key (`el_pub_...`) for your active private key. It never prints your private key, and works even if the `.pub` file is missing or your key comes from `ENVLOCK_KEY`, `ENVLOCK_KEY_PATH`, or `--key-file`.
+
+## Usage
+
+```bash
+el whoami [flags]
+```
+
+Alias: `el id`.
+
+## What it does
+
+- **In a terminal:** prints your full public key, which key source is active, whether it's authorized in `env.lock` (if one exists), and any shadowed keys on the machine. If it isn't authorized yet, it prints the `el recipient add` command a teammate can run.
+- **When piped:** prints only the bare `el_pub_...` key (or one unique valid key per line with `--all`), so you can copy or pass it directly to another command.
+
+## Flags
+
+| Flag                  | What it does                                                                                       |
+| :-------------------- | :------------------------------------------------------------------------------------------------- |
+| `-a`, `--all`         | List every key source found on this machine, in precedence order.                                  |
+| `-e`, `--env <name>`  | Check authorization against `env.<name>.lock`.                                                     |
+| `-f`, `--file <path>` | Check authorization against this lock file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
+| `--key-file <path>`   | Use this private key file, or `-` to read it from stdin.                                           |
+
+## Examples
+
+```bash
+el whoami                      # show your active public key and vault access
+el whoami --all                # list every key source found and which one wins
+el whoami -e prod              # check access against env.prod.lock
+el whoami | pbcopy             # copy your public key on macOS
+el whoami | Set-Clipboard      # copy your public key in Windows PowerShell
+```

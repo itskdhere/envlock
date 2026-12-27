@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `whoami` command (alias `id`) to print your active public identity key (`el_pub_...`), check `env.lock` authorization, list all key sources with `--all` / `-a`, and emit bare keys when piped.
 - Documentation website built with Fumadocs and Next.js at `envlock.itskdhere.com`, including `/docs`, `sitemap.xml`, `robots.txt`, and Open Graph image routes.
 - Agent-friendly docs routes: `/llms.txt`, `/llms-full.txt`, per-page `.md` URLs (plus `Accept: text/markdown` negotiation), and an MCP server at `/mcp` and `/api/mcp`.
 - Standalone `/changelog` page backed by `CHANGELOG.md`, with a 3-layer major/minor/patch TOC, RSS feed (`/changelog/rss.xml`), pre-release badges, and GitHub release metadata (immutability, commit SHA, verified tag/commit signatures, and direct attestation links).
@@ -19,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Printed the full active public key in `recipient list` when the active key is not authorized in `env.lock`.
 - Updated `pull` diff summary to show what pulling will apply (`add from vault`, `overwrite from vault`, `remove, local only`) instead of local-side phrasing.
 - Replaced the Cloudflare Worker installer proxy with a Next.js proxy on Vercel.
 - Served `/update` (and `/update.sh` / `/update.ps1`) with the install script; re-runs now report `Updating` and update notices point to `/update`.
