@@ -330,15 +330,19 @@ function ReleaseArticle({
   release,
   isLatest,
   meta,
+  showBorder = true,
 }: {
   release: ChangelogRelease;
   isLatest: boolean;
   meta?: GitHubReleaseMeta;
+  showBorder?: boolean;
 }) {
   return (
     <article
       id={release.id}
-      className="scroll-mt-24 grid gap-4 border-b pb-12 last:border-b-0 last:pb-0 md:grid-cols-[12.5rem_1fr] md:gap-8"
+      className={`scroll-mt-24 grid gap-4 md:grid-cols-[12.5rem_1fr] md:gap-8 ${
+        showBorder ? "border-b pb-12 last:border-b-0 last:pb-0" : ""
+      }`}
     >
       <div className="flex flex-col items-start gap-2 md:sticky md:top-24 md:self-start">
         <div className="flex flex-wrap items-center gap-2">
@@ -351,17 +355,17 @@ function ReleaseArticle({
             </a>
           </h2>
           {release.unreleased && (
-            <span className="rounded-full border border-dashed border-fd-muted-foreground/50 px-2 py-0.5 font-mono text-xs font-medium text-fd-muted-foreground">
+            <span className="whitespace-nowrap rounded-full bg-fd-muted px-2 py-0.5 font-mono text-xs font-medium text-fd-muted-foreground">
               Upcoming
             </span>
           )}
           {!release.unreleased && isPrerelease(release.version) && (
-            <span className="rounded-full border border-amber-600/40 bg-amber-500/10 px-2 py-0.5 font-mono text-xs font-medium text-amber-700 dark:border-amber-500/40 dark:text-amber-400">
-              Pre-release
+            <span className="whitespace-nowrap rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-medium text-amber-700 dark:text-amber-400">
+              Pre-Release
             </span>
           )}
           {isLatest && (
-            <span className="rounded-full border border-emerald-600/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-400">
+            <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400">
               Latest
             </span>
           )}
@@ -487,7 +491,11 @@ export default async function ChangelogPage() {
     <TOCProvider toc={toc}>
       <div className="mx-auto grid w-full max-w-(--fd-layout-width) grid-cols-1 gap-12 px-4 py-12 md:py-16 xl:grid-cols-[minmax(0,1fr)_auto]">
         <main className="flex min-w-0 flex-col gap-12">
-          <header className="flex flex-col gap-4 border-b pb-8">
+          <header
+            className={`flex flex-col gap-4 ${
+              entries[0]?.kind === "major" ? "pb-2" : "border-b pb-8"
+            }`}
+          >
             <h1 className="text-4xl tracking-tight md:text-5xl">Changelog</h1>
             <p className="max-w-2xl text-base text-fd-muted-foreground md:text-lg">
               All notable changes to {appName}, rendered directly from{" "}
@@ -548,12 +556,18 @@ export default async function ChangelogPage() {
           </header>
 
           <div className="relative flex flex-col gap-12">
-            {entries.map((entry) =>
-              entry.kind === "major" ? (
+            {entries.map((entry, entryIdx) => {
+              const nextIsMajor = entries[entryIdx + 1]?.kind === "major";
+
+              return entry.kind === "major" ? (
                 <section
                   key={entry.id}
                   id={entry.id}
-                  className="scroll-mt-24 flex flex-col gap-10 border-b pb-12 last:border-b-0 last:pb-0"
+                  className={`scroll-mt-24 flex flex-col gap-10 ${
+                    nextIsMajor
+                      ? ""
+                      : "border-b pb-12 last:border-b-0 last:pb-0"
+                  }`}
                 >
                   <div className="flex items-center gap-3 font-mono text-sm font-medium text-fd-foreground/80">
                     <a
@@ -568,12 +582,19 @@ export default async function ChangelogPage() {
                     />
                   </div>
                   <div className="flex flex-col gap-12">
-                    {entry.children.map((child) =>
-                      child.kind === "minor" ? (
+                    {entry.children.map((child, childIdx) => {
+                      const nextIsMinor =
+                        entry.children[childIdx + 1]?.kind === "minor";
+
+                      return child.kind === "minor" ? (
                         <section
                           key={child.id}
                           id={child.id}
-                          className="scroll-mt-24 flex flex-col gap-10 border-b pb-12 last:border-b-0 last:pb-0"
+                          className={`scroll-mt-24 flex flex-col gap-10 ${
+                            nextIsMinor
+                              ? ""
+                              : "border-b pb-12 last:border-b-0 last:pb-0"
+                          }`}
                         >
                           <div className="flex items-center gap-3 font-mono text-xs text-fd-muted-foreground">
                             <a
@@ -604,9 +625,10 @@ export default async function ChangelogPage() {
                           release={child.release}
                           isLatest={child.release.id === latestReleasedId}
                           meta={metaMap.get(child.release.id)}
+                          showBorder={!nextIsMinor}
                         />
-                      )
-                    )}
+                      );
+                    })}
                   </div>
                 </section>
               ) : (
@@ -615,9 +637,10 @@ export default async function ChangelogPage() {
                   release={entry.release}
                   isLatest={entry.release.id === latestReleasedId}
                   meta={metaMap.get(entry.release.id)}
+                  showBorder={!nextIsMajor}
                 />
-              )
-            )}
+              );
+            })}
           </div>
 
           <footer className="flex flex-col items-center justify-between gap-4 border-t pt-8 font-mono text-sm text-fd-muted-foreground sm:flex-row">
