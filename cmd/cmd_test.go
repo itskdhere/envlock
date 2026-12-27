@@ -46,7 +46,7 @@ func inTempProject(t *testing.T) string {
 	withStdin(t, "")
 	flagEnv, flagFile, flagKeyFile, cacheStdinKey, stdinKey = "", "", "", false, ""
 	flagKeygenGlobal, flagKeygenLocal, flagKeygenOut, flagKeygenStdout, flagKeygenForce = false, false, "", false, false
-	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce, flagRecursive = false, false, false, false, false
+	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce, flagRecursive, flagWhoamiAll = false, false, false, false, false, false
 	resetHelpFlags(rootCmd)
 	return dir
 }
@@ -1678,6 +1678,160 @@ func TestWholeFileReplacementRejectedByPusherAuth(t *testing.T) {
 		}
 		if upgraded.Pusher != alicePubStr || upgraded.Recipients[0].PusherAuth == "" {
 			t.Fatalf("expected upgraded vault to be signed by %s, got pusher=%q auth=%q", alicePubStr, upgraded.Pusher, upgraded.Recipients[0].PusherAuth)
+		}
+	})
+}
+
+func TestWhoamiCommand(t *testing.T) {
+	t.Run("no key returns actionable error", func(t *testing.T) {
+		inTempProject(t)
+		if err := whoamiCmd.RunE(whoamiCmd, nil); err == nil || !strings.Contains(err.Error(), "no private key found") {
+			t.Fatalf("expected no private key error, got: %v", err)
+		}
+		flagWhoamiAll = true
+		if err := whoamiCmd.RunE(whoamiCmd, nil); err == nil || !strings.Contains(err.Error(), "no private key found") {
+			t.Fatalf("expected no private key error with --all, got: %v", err)
+		}
+	})
+
+	t.Run("derives public key from ENVLOCK_KEY without .pub file and never prints private key", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		priv, pub, _ := crypto.GenerateKeyPair()
+		privStr := crypto.FormatPrivateKey(priv)
+		pubStr := crypto.FormatPublicKey(pub)
+		t.Setenv("ENVLOCK_KEY", privStr)
+
+		out := captureStdout(t, func() {
+			if err := whoamiCmd.RunE(whoamiCmd, nil); err != nil {
+				t.Fatalf("whoami failed: %v", err)
+			}
+		})
+		if strings.TrimSpace(out) != pubStr {
+			t.Fatalf("expected piped whoami output %q, got %q", pubStr, out)
+		}
+		if strings.Contains(out, privStr) {
+			t.Fatal("whoami must never print the private key")
+		}
+	})
+
+	t.Run("rejects conflicting --env and --file flags", func(t *testing.T) {
+		inTempProject(t)
+		priv, _, _ := crypto.GenerateKeyPair()
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(priv))
+		flagEnv = "prod"
+		flagFile = ".env.custom"
+		if err := whoamiCmd.RunE(whoamiCmd, nil); err == nil || !strings.Contains(err.Error(), "cannot specify both") {
+			t.Fatalf("expected conflict error, got: %v", err)
+		}
+	})
+
+	t.Run("terminal formatting shows vault authorization, shadowed keys, and team add command", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		bob, bobPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		sealVaultAs(t, "env.lock", []byte("FOO=1\n"), []string{alicePubStr}, alice)
+
+		aliceRK := &resolvedKey{key: alice, pubStr: alicePubStr, source: "./envlock.key (local)"}
+		bobRK := &resolvedKey{key: bob, pubStr: bobPubStr, source: "ENVLOCK_KEY"}
+		vs := inspectVault("env.lock")
+
+		var buf bytes.Buffer
+		printWhoamiDetails(&buf, aliceRK, vs, []keyCandidate{{pubStr: bobPubStr, source: "global"}})
+		got := buf.String()
+		if !strings.Contains(got, alicePubStr) ||
+			!strings.Contains(got, "env.lock — authorized (1 recipient)") ||
+			!strings.Contains(got, "1 unused key found") {
+			t.Fatalf("unexpected authorized whoami output:\n%s", got)
+		}
+
+		buf.Reset()
+		flagEnv = "prod"
+		prodVS := inspectVault("env.prod.lock")
+		printWhoamiDetails(&buf, bobRK, prodVS, nil)
+		if !strings.Contains(buf.String(), "env.prod.lock — not found") {
+			t.Fatalf("expected missing explicit env vault message, got:\n%s", buf.String())
+		}
+		flagEnv = ""
+
+		buf.Reset()
+		printWhoamiDetails(&buf, bobRK, vs, nil)
+		got = buf.String()
+		if !strings.Contains(got, bobPubStr) ||
+			!strings.Contains(got, "env.lock — not authorized") ||
+			!strings.Contains(got, "el recipient add "+bobPubStr) {
+			t.Fatalf("unexpected unauthorized whoami output:\n%s", got)
+		}
+		if strings.Contains(got, crypto.FormatPrivateKey(bob)) {
+			t.Fatal("printWhoamiDetails must never print the private key")
+		}
+	})
+
+	t.Run("all lists sources in precedence order, flags invalid entries, and deduplicates piped output", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		flagKeygenLocal = true
+		if err := keygenCmd.RunE(keygenCmd, nil); err != nil {
+			t.Fatalf("local keygen failed: %v", err)
+		}
+		flagKeygenLocal = false
+		flagKeygenGlobal = true
+		if err := keygenCmd.RunE(keygenCmd, nil); err != nil {
+			t.Fatalf("global keygen failed: %v", err)
+		}
+		flagKeygenGlobal = false
+
+		localRaw, _ := os.ReadFile("envlock.key")
+		localPriv, _ := crypto.ParsePrivateKey(strings.TrimSpace(string(localRaw)))
+		localPubStr := crypto.FormatPublicKey(localPriv.PublicKey())
+
+		privGlobal, _, _ := GlobalKeyPaths()
+		globalRaw, _ := os.ReadFile(privGlobal)
+		globalPriv, _ := crypto.ParsePrivateKey(strings.TrimSpace(string(globalRaw)))
+		globalPubStr := crypto.FormatPublicKey(globalPriv.PublicKey())
+
+		sealVaultAs(t, "env.lock", []byte("FOO=1\n"), []string{localPubStr}, localPriv)
+
+		t.Setenv("ENVLOCK_KEY", "not-a-valid-key")
+		entries, err := discoverAllKeySources("")
+		if err != nil {
+			t.Fatalf("discoverAllKeySources failed: %v", err)
+		}
+		if len(entries) != 3 || entries[0].source != "ENVLOCK_KEY" || entries[0].err == nil {
+			t.Fatalf("expected invalid ENVLOCK_KEY first followed by local and global, got: %+v", entries)
+		}
+
+		var buf bytes.Buffer
+		printWhoamiAll(&buf, entries, inspectVault("env.lock"))
+		got := buf.String()
+		if !strings.Contains(got, "Found 3 keys (first one is used):") ||
+			!strings.Contains(got, "1. ENVLOCK_KEY — active, invalid:") ||
+			!strings.Contains(got, "2. ./envlock.key (local) — authorized") ||
+			!strings.Contains(got, "not authorized") ||
+			!strings.Contains(got, localPubStr) ||
+			!strings.Contains(got, globalPubStr) {
+			t.Fatalf("unexpected whoami --all output:\n%s", got)
+		}
+
+		t.Setenv("ENVLOCK_KEY", strings.TrimSpace(string(localRaw)))
+		flagWhoamiAll = true
+		pipedOut := captureStdout(t, func() {
+			if err := whoamiCmd.RunE(whoamiCmd, nil); err != nil {
+				t.Fatalf("whoami --all piped failed: %v", err)
+			}
+		})
+		lines := strings.Fields(pipedOut)
+		if len(lines) != 2 || lines[0] != localPubStr || lines[1] != globalPubStr {
+			t.Fatalf("expected deduplicated [local, global], got: %q", pipedOut)
+		}
+		if strings.Contains(pipedOut, "el_sec_") {
+			t.Fatal("whoami --all must never print private keys")
 		}
 	})
 }

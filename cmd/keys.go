@@ -28,6 +28,13 @@ type keyCandidate struct {
 	path   string
 }
 
+type discoveredKey struct {
+	source string
+	path   string
+	pubStr string
+	err    error
+}
+
 type unauthorizedError struct {
 	lockFile  string
 	pubKey    string
@@ -297,6 +304,73 @@ func findAuthorizedCandidates(vaultPubKeys []string, activePubKey, activeSource 
 		}
 	}
 	return authorized
+}
+
+func discoverAllKeySources(keyFileFlag string) ([]discoveredKey, error) {
+	var entries []discoveredKey
+	parseRaw := func(raw, source, path string) discoveredKey {
+		privKey, err := crypto.ParsePrivateKey(strings.TrimSpace(raw))
+		if err != nil {
+			return discoveredKey{source: source, path: path, err: err}
+		}
+		return discoveredKey{
+			source: source,
+			path:   path,
+			pubStr: crypto.FormatPublicKey(privKey.PublicKey()),
+		}
+	}
+
+	if keyFileFlag != "" {
+		if keyFileFlag == "-" {
+			raw, source, _, err := resolvePrivateKeyWithSource("-")
+			if err != nil {
+				entries = append(entries, discoveredKey{source: "stdin (--key-file -)", err: err})
+			} else {
+				entries = append(entries, parseRaw(raw, source, ""))
+			}
+		} else {
+			source := fmt.Sprintf("%s (--key-file)", keyFileFlag)
+			data, err := os.ReadFile(keyFileFlag)
+			if err != nil {
+				entries = append(entries, discoveredKey{source: source, path: keyFileFlag, err: err})
+			} else {
+				entries = append(entries, parseRaw(string(data), source, keyFileFlag))
+			}
+		}
+	}
+
+	if keyEnv := strings.TrimSpace(os.Getenv("ENVLOCK_KEY")); keyEnv != "" {
+		entries = append(entries, parseRaw(keyEnv, "ENVLOCK_KEY", ""))
+	}
+
+	if keyPathEnv := strings.TrimSpace(os.Getenv("ENVLOCK_KEY_PATH")); keyPathEnv != "" {
+		source := fmt.Sprintf("%s (ENVLOCK_KEY_PATH)", keyPathEnv)
+		data, err := os.ReadFile(keyPathEnv)
+		if err != nil {
+			entries = append(entries, discoveredKey{source: source, path: keyPathEnv, err: err})
+		} else {
+			entries = append(entries, parseRaw(string(data), source, keyPathEnv))
+		}
+	}
+
+	if raw, source, path, ok := findLocalKey(); ok {
+		entries = append(entries, parseRaw(raw, source, path))
+	}
+
+	if privGlobal, _, err := GlobalKeyPaths(); err == nil {
+		source := fmt.Sprintf("%s (global)", privGlobal)
+		data, err := os.ReadFile(privGlobal)
+		if err == nil {
+			entries = append(entries, parseRaw(string(data), source, privGlobal))
+		} else if !errors.Is(err, os.ErrNotExist) {
+			entries = append(entries, discoveredKey{source: source, path: privGlobal, err: err})
+		}
+	}
+
+	if len(entries) == 0 {
+		return nil, errors.New("no private key found. Set ENVLOCK_KEY, use --key-file, or run 'envlock keygen'")
+	}
+	return entries, nil
 }
 
 func targetFlagForLock(lockFile string) string {

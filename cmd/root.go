@@ -417,6 +417,7 @@ func init() {
 
 	initCmd.GroupID = "team"
 	keygenCmd.GroupID = "team"
+	whoamiCmd.GroupID = "team"
 	recipientCmd.GroupID = "team"
 
 	rootCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
