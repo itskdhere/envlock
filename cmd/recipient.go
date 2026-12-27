@@ -96,7 +96,7 @@ func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, names
 	for _, key := range pubKeys {
 		line := key
 		if name := names[key]; name != "" {
-			line = fmt.Sprintf("%s  %s", ui.Bold(name), key)
+			line = fmt.Sprintf("%s  %s", ui.Bold(sanitizeRecipientName(name)), key)
 		}
 		if key == callerPubStr {
 			fmt.Fprintf(w, "  • %s %s\n", line, ui.Highlight("(you)"))
@@ -142,7 +142,8 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 		if err != nil {
 			return err
 		}
-		if flagRecipientName != "" {
+		nameSet := flagRecipientName != "" || cmd.Flags().Changed("name")
+		if nameSet {
 			if err := validateRecipientName(flagRecipientName); err != nil {
 				return err
 			}
@@ -152,7 +153,7 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 				if slices.Contains(keys, key) {
 					return nil, errRecipientUnchanged
 				}
-				if flagRecipientName != "" {
+				if nameSet {
 					if conflictPub, ok := findNameConflict(names, key, flagRecipientName); ok {
 						return nil, fmt.Errorf("name %q is already used by %s", flagRecipientName, conflictPub)
 					}
@@ -202,7 +203,8 @@ Pass --clear with a single argument to remove a recipient's name.`,
 				var err error
 				targetPub, _, err = resolveRecipientArg(args[0], keys, names)
 				if err != nil {
-					if flagRecursive && !strings.HasPrefix(args[0], "el_pub_") {
+					var notFound recipientNotFoundError
+					if flagRecursive && errors.As(err, &notFound) {
 						return nil, errRecipientUnchanged
 					}
 					return nil, err
@@ -271,7 +273,8 @@ had the plaintext, so rotate the secrets it could read.`,
 			err := editRecipients(lockFile, "", func(keys []string, names map[string]string, self string) ([]string, error) {
 				target, byName, err := resolveRecipientArg(args[0], keys, names)
 				if err != nil {
-					if !strings.HasPrefix(args[0], "el_pub_") && flagRecursive {
+					var notFound recipientNotFoundError
+					if flagRecursive && errors.As(err, &notFound) {
 						return nil, errRecipientUnchanged
 					}
 					return nil, err
@@ -366,6 +369,9 @@ func validateRecipientName(name string) error {
 	if name == "" {
 		return errors.New("recipient name cannot be empty")
 	}
+	if !utf8.ValidString(name) {
+		return errors.New("recipient name must be valid UTF-8")
+	}
 	if utf8.RuneCountInString(name) > 64 {
 		return errors.New("recipient name must be at most 64 characters")
 	}
@@ -379,8 +385,45 @@ func validateRecipientName(name string) error {
 		if unicode.IsSpace(r) {
 			return errors.New("recipient name cannot contain whitespace")
 		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return errors.New("recipient name cannot contain control or invisible formatting characters")
+		}
 	}
 	return nil
+}
+
+func isUnsafeDisplayRune(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+}
+
+func sanitizeRecipientName(name string) string {
+	if utf8.ValidString(name) && !strings.ContainsFunc(name, isUnsafeDisplayRune) {
+		return name
+	}
+	var b strings.Builder
+	b.Grow(len(name))
+	for i := 0; i < len(name); {
+		r, size := utf8.DecodeRuneInString(name[i:])
+		if r == utf8.RuneError && size == 1 {
+			fmt.Fprintf(&b, `\x%02x`, name[i])
+			i++
+			continue
+		}
+		if isUnsafeDisplayRune(r) {
+			if r <= 0xff {
+				fmt.Fprintf(&b, `\x%02x`, r)
+			} else if r <= 0xffff {
+				fmt.Fprintf(&b, `\u%04x`, r)
+			} else {
+				fmt.Fprintf(&b, `\U%08x`, r)
+			}
+			i += size
+			continue
+		}
+		b.WriteRune(r)
+		i += size
+	}
+	return b.String()
 }
 
 func findNameConflict(names map[string]string, targetPub, name string) (string, bool) {
@@ -392,31 +435,46 @@ func findNameConflict(names map[string]string, targetPub, name string) (string, 
 	return "", false
 }
 
+type recipientNotFoundError struct {
+	name string
+}
+
+func (e recipientNotFoundError) Error() string {
+	return fmt.Sprintf("no recipient named %q (pass a valid el_pub_... key or existing name)", e.name)
+}
+
 func resolveRecipientArg(arg string, keys []string, names map[string]string) (string, bool, error) {
 	if strings.HasPrefix(arg, "el_pub_") {
 		key, err := parseRecipient(arg)
 		return key, false, err
 	}
+	var matches []string
 	for _, k := range keys {
 		if name := names[k]; name != "" && strings.EqualFold(name, arg) {
-			return k, true, nil
+			matches = append(matches, k)
 		}
 	}
-	return "", false, fmt.Errorf("no recipient named %q (pass a valid el_pub_... key or existing name)", arg)
+	if len(matches) == 0 {
+		return "", false, recipientNotFoundError{name: arg}
+	}
+	if len(matches) > 1 {
+		return "", false, fmt.Errorf("multiple recipients share the name %q (%s); pass an explicit el_pub_... key instead", arg, strings.Join(matches, ", "))
+	}
+	return matches[0], true, nil
 }
 
 func formatRecipient(pubKey, name string) string {
 	if name == "" {
 		return pubKey
 	}
-	return fmt.Sprintf("%s (%s)", name, pubKey)
+	return fmt.Sprintf("%s (%s)", sanitizeRecipientName(name), pubKey)
 }
 
 func formatRecipientShort(pubKey, name string) string {
 	if name == "" {
 		return shortPubKey(pubKey)
 	}
-	return fmt.Sprintf("%s (%s)", name, shortPubKey(pubKey))
+	return fmt.Sprintf("%s (%s)", sanitizeRecipientName(name), shortPubKey(pubKey))
 }
 
 func unknownRecipientsWarning(lockFile string, unknown []string, names map[string]string) string {

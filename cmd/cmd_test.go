@@ -48,6 +48,9 @@ func inTempProject(t *testing.T) string {
 	flagKeygenGlobal, flagKeygenLocal, flagKeygenOut, flagKeygenStdout, flagKeygenForce = false, false, "", false, false
 	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce, flagRecursive, flagWhoamiAll = false, false, false, false, false, false
 	flagRecipientName, flagRecipientClearName = "", false
+	if n := recipientAddCmd.Flags().Lookup("name"); n != nil {
+		n.Changed = false
+	}
 	resetHelpFlags(rootCmd)
 	return dir
 }
@@ -1927,7 +1930,21 @@ func TestRecipientNames(t *testing.T) {
 		inTempProject(t)
 		t.Setenv("NO_COLOR", "1")
 
-		for _, bad := range []string{"", "has space", "el_pub_fake", "-flag", strings.Repeat("a", 65)} {
+		for _, bad := range []string{
+			"",
+			"has space",
+			"el_pub_fake",
+			"-flag",
+			strings.Repeat("a", 65),
+			"alice\x1b[2K",
+			"alice\rbob",
+			"alice\x00bob",
+			"alice\x7f",
+			"alice\u0085",
+			"alice\u202ebob",
+			"alice\u200bbob",
+			"alice\xff",
+		} {
 			if err := validateRecipientName(bad); err == nil {
 				t.Errorf("expected validateRecipientName(%q) to fail", bad)
 			}
@@ -1951,6 +1968,111 @@ func TestRecipientNames(t *testing.T) {
 
 		if err := recipientNameCmd.RunE(recipientNameCmd, []string{bobPubStr, "ci"}); err == nil || !strings.Contains(err.Error(), "not a recipient") {
 			t.Fatalf("expected not-a-recipient error, got: %v", err)
+		}
+	})
+
+	t.Run("sanitizes unsafe names read from vault on display", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		evilName := "alice\x1b[2K\u202e\r\xff"
+		_ = os.WriteFile(".env", []byte("FOO=1\n"), 0600)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("push failed: %v", err)
+		}
+		v, err := vault.ReadVault("env.lock")
+		if err != nil {
+			t.Fatalf("ReadVault failed: %v", err)
+		}
+		v.Recipients[0].Name = evilName
+		rk := &resolvedKey{key: alice, pubStr: alicePubStr, source: "ENVLOCK_KEY"}
+		names := v.RecipientNames()
+
+		var buf bytes.Buffer
+		printRecipientDetails(&buf, "env.lock", v.PubKeys(), names, rk)
+		for _, out := range []string{
+			buf.String(),
+			formatRecipient(alicePubStr, evilName),
+			formatRecipientShort(alicePubStr, evilName),
+		} {
+			if strings.ContainsAny(out, "\x1b\r\xff") || strings.ContainsRune(out, '\u202e') {
+				t.Fatalf("expected unsafe characters to be escaped, got: %q", out)
+			}
+			if !strings.Contains(out, `\x1b`) || !strings.Contains(out, `\u202e`) || !strings.Contains(out, `\x0d`) || !strings.Contains(out, `\xff`) {
+				t.Fatalf("expected escape sequences in sanitized output, got: %q", out)
+			}
+		}
+
+		buf.Reset()
+		vs := vaultAuthStatus{lockFile: "env.lock", exists: true, pubKeys: v.PubKeys(), names: names}
+		printWhoamiDetails(&buf, rk, vs, nil)
+		if strings.ContainsAny(buf.String(), "\x1b\r\xff") || strings.ContainsRune(buf.String(), '\u202e') {
+			t.Fatalf("expected whoami output to escape unsafe name characters, got: %q", buf.String())
+		}
+		buf.Reset()
+		printWhoamiAll(&buf, []discoveredKey{{source: "ENVLOCK_KEY", pubStr: alicePubStr}}, vs)
+		if strings.ContainsAny(buf.String(), "\x1b\r\xff") || strings.ContainsRune(buf.String(), '\u202e') {
+			t.Fatalf("expected whoami --all output to escape unsafe name characters, got: %q", buf.String())
+		}
+	})
+
+	t.Run("rejects ambiguous duplicate names in vault even with recursive flag", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		rk := &resolvedKey{key: alice, pubStr: alicePubStr, source: "ENVLOCK_KEY"}
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		names := map[string]string{alicePubStr: "dup", bobPubStr: "Dup"}
+		if _, err := sealVaultNamedWithSigner("env.lock", []byte("FOO=1\n"), []string{alicePubStr, bobPubStr}, names, rk); err != nil {
+			t.Fatalf("sealVaultNamedWithSigner failed: %v", err)
+		}
+
+		_, _, err := resolveRecipientArg("dup", []string{alicePubStr, bobPubStr}, names)
+		if err == nil || !strings.Contains(err.Error(), "multiple recipients share the name") ||
+			!strings.Contains(err.Error(), alicePubStr) || !strings.Contains(err.Error(), bobPubStr) {
+			t.Fatalf("expected ambiguous name error listing both pubkeys, got: %v", err)
+		}
+
+		flagRecursive = true
+		if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"dup"}); err == nil || !strings.Contains(err.Error(), "multiple recipients share the name") {
+			t.Fatalf("expected recursive rm to fail on ambiguous name, got: %v", err)
+		}
+		if err := recipientNameCmd.RunE(recipientNameCmd, []string{"dup", "unique"}); err == nil || !strings.Contains(err.Error(), "multiple recipients share the name") {
+			t.Fatalf("expected recursive name to fail on ambiguous name, got: %v", err)
+		}
+		if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"missing"}); err != nil {
+			t.Fatalf("expected recursive rm to skip missing name, got: %v", err)
+		}
+		flagRecursive = false
+	})
+
+	t.Run("rejects explicit empty --name on recipient add", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, _, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("push failed: %v", err)
+		}
+
+		if err := recipientAddCmd.Flags().Set("name", ""); err != nil {
+			t.Fatalf("setting empty --name flag failed: %v", err)
+		}
+		if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err == nil || !strings.Contains(err.Error(), "cannot be empty") {
+			t.Fatalf("expected empty recipient name error, got: %v", err)
 		}
 	})
 

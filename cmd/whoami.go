@@ -104,7 +104,7 @@ func printWhoamiDetails(w io.Writer, rk *resolvedKey, vs vaultAuthStatus, shadow
 		}
 		status := ui.Good("authorized")
 		if name := vs.names[rk.pubStr]; name != "" {
-			status = fmt.Sprintf("%s as %s", status, ui.Bold(name))
+			status = fmt.Sprintf("%s as %s", status, ui.Bold(sanitizeRecipientName(name)))
 		}
 		fmt.Fprintf(w, "%s   %s — %s (%d %s)\n", ui.Bold("Vault:"), vs.lockFile, status, len(vs.pubKeys), label)
 	case vs.exists:
@@ -149,7 +149,7 @@ func printWhoamiAll(w io.Writer, entries []discoveredKey, vs vaultAuthStatus) {
 			if slices.Contains(vs.pubKeys, e.pubStr) {
 				status := ui.Good("authorized")
 				if name := vs.names[e.pubStr]; name != "" {
-					status = fmt.Sprintf("%s as %s", status, ui.Bold(name))
+					status = fmt.Sprintf("%s as %s", status, ui.Bold(sanitizeRecipientName(name)))
 				}
 				tags = append(tags, status)
 			} else {
