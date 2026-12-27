@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional authenticated recipient names in `env.lock` (`version: 1`, `name` field with `omitempty`): `recipient add --name` (`-n`), `recipient name <pubkey|name> <new-name>` (`--clear`), and `recipient rm <pubkey|name>`, shown in `recipient ls`, `whoami`, and warnings/trust prompts. Vaults without names stay compatible with older releases; once a name is set, `<= v0.11.0` clients must upgrade.
 - `whoami` command (alias `id`) to print your active public identity key (`el_pub_...`), check `env.lock` authorization, list all key sources with `--all` / `-a`, and emit bare keys when piped.
 - Documentation website built with Fumadocs and Next.js at `envlock.itskdhere.com`, including `/docs`, `sitemap.xml`, `robots.txt`, and Open Graph image routes.
 - Agent-friendly docs routes: `/llms.txt`, `/llms-full.txt`, per-page `.md` URLs (plus `Accept: text/markdown` negotiation), and an MCP server at `/mcp` and `/api/mcp`.

@@ -10,7 +10,9 @@ Manages `env.lock`'s recipient list: the public keys that can decrypt it. See [T
 ```bash
 el recipient ls [flags]
 el recipient add <pubkey> [flags]
-el recipient rm <pubkey> [flags]
+el recipient name <pubkey|name> <new-name> [flags]
+el recipient name <pubkey|name> --clear [flags]
+el recipient rm <pubkey|name> [flags]
 ```
 
 Alias: `el rec`. `ls` is short for `list`, and `rm` for `remove`.
@@ -28,27 +30,42 @@ Lists the public keys `env.lock` is encrypted for. It doesn't need a private key
 
 Gives a public key access. EnvLock decrypts `env.lock` with your key, then re-encrypts it for the current keys plus the new one, and signs it. Commit `env.lock` afterwards.
 
+Pass `--name` (`-n`) to attach an optional, unique name (for example `alice-laptop` or `ci-deploy`).
+
+### name
+
+Sets, changes, or clears a recipient's optional name in `env.lock`, then re-encrypts and signs it. Pass `--clear` with a single argument to remove the name.
+
+Names are authenticated as part of `env.lock` (so nobody can swap or spoof them without re-signing) and are preserved across `el push`, `add`, and `rm`. They are case-insensitively unique per lock file, 1–64 characters, with no whitespace, and cannot start with `el_pub_` or `-`.
+
+Vaults without any names stay compatible with EnvLock `v0.11.0` and earlier. Once at least one recipient has a name, older clients fail signature verification and need to upgrade.
+
 ### rm
 
-Takes a public key's access away. EnvLock re-encrypts `env.lock` without that key, and signs it. Commit `env.lock` afterwards, then [change the secrets](/docs/team-access#remove-a-teammate) the removed key could read.
+Takes a recipient's access away by public key or name. EnvLock re-encrypts `env.lock` without that key, and signs it. Commit `env.lock` afterwards, then [change the secrets](/docs/team-access#remove-a-teammate) the removed key could read.
 
-It won't remove the last key, since nobody could decrypt the file, and it asks before removing your own key.
+When removing by name, EnvLock shows the full `el_pub_...` key and asks for confirmation unless `-y` / `--force` is passed. It won't remove the last key, since nobody could decrypt the file, and it asks before removing your own key.
 
 ## Flags
 
-| Flag                  | Works with  | What it does                                                                                       |
-| :-------------------- | :---------- | :------------------------------------------------------------------------------------------------- |
-| `-e`, `--env <name>`  | all         | Use `env.<name>.lock`.                                                                             |
-| `-f`, `--file <path>` | all         | Use this lock file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
-| `--key-file <path>`   | all         | Use this private key, or `-` to read it from stdin.                                                |
-| `-r`, `--recursive`   | all         | Act on every `env.lock` in this folder and below.                                                  |
-| `-y`, `--force`       | `add`, `rm` | Don't ask about unfamiliar keys or about removing your own key.                                    |
+| Flag                  | Works with        | What it does                                                                                       |
+| :-------------------- | :---------------- | :------------------------------------------------------------------------------------------------- |
+| `-e`, `--env <name>`  | all               | Use `env.<name>.lock`.                                                                             |
+| `-f`, `--file <path>` | all               | Use this lock file. See [Pointing at a specific file](/docs/commands#pointing-at-a-specific-file). |
+| `--key-file <path>`   | all               | Use this private key, or `-` to read it from stdin.                                                |
+| `-r`, `--recursive`   | all               | Act on every `env.lock` in this folder and below.                                                  |
+| `-n`, `--name <name>` | `add`             | Attach an optional unique name to the new recipient.                                               |
+| `--clear`             | `name`            | Remove the recipient's name.                                                                       |
+| `-y`, `--force`       | `add`, `name`, `rm` | Don't ask about unfamiliar keys or about removing keys.                                          |
 
 ## Examples
 
 ```bash
-el recipient ls                       # who has access to env.lock
-el recipient add el_pub_...           # give a key access
-el recipient add -e prod el_pub_...   # give a key access to env.prod.lock only
-el recipient rm -r el_pub_...         # remove a key from every env.lock below here
+el recipient ls                                  # who has access to env.lock
+el recipient add el_pub_... --name alice-laptop  # give a named key access
+el recipient name el_pub_... alice               # name an existing key
+el recipient name alice --clear                  # remove a name
+el recipient rm alice                            # revoke access by name
+el recipient add -e prod el_pub_...              # give a key access to env.prod.lock only
+el recipient rm -r el_pub_...                    # remove a key from every env.lock below here
 ```

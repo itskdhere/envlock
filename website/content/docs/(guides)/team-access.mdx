@@ -9,11 +9,13 @@ Access is controlled by `env.lock`'s **recipient list**: the public keys it is e
 ## Give a teammate access
 
 1. Your teammate runs `el keygen` (or `el whoami` if they already have a key) and sends you their public key (`el_pub_...`).
-2. You add it:
+2. You add it (with an optional `--name`):
 
    ```bash
-   el recipient add el_pub_...
+   el recipient add el_pub_... --name alice-laptop
    ```
+
+   You can also name, rename, or clear an existing key anytime with `el recipient name`. Names are stored in `env.lock`, authenticated against tampering, and stay visible in `el recipient ls` and `el whoami` (piped `el recipient ls` still prints bare keys only).
 
 3. You commit and push `env.lock`.
 4. Your teammate runs `git pull`, then `el pull`.
@@ -41,6 +43,8 @@ In a terminal, this lists every public key, marks yours with `(you)`, and shows 
 
 ```bash
 el recipient rm el_pub_...
+# or, if named:
+el recipient rm alice-laptop
 ```
 
 Then commit and push `env.lock`. The removed key can't decrypt the new version.
