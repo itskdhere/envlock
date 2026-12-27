@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Printed the full active public key in `recipient list` when the active key is not authorized in `env.lock`.
+- Printed a confirmation message when `recipient add --name` sets a name, and tightened `whoami --all` (warns on invalid keys to stderr when piped and reports missing or unreadable vaults when `-e`/`-f` is passed) and `whoami` shadowed-key discovery.
 - Updated `pull` diff summary to show what pulling will apply (`add from vault`, `overwrite from vault`, `remove, local only`) instead of local-side phrasing.
 - Replaced the Cloudflare Worker installer proxy with a Next.js proxy on Vercel.
 - Served `/update` (and `/update.sh` / `/update.ps1`) with the install script; re-runs now report `Updating` and update notices point to `/update`.
@@ -29,7 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Made `recipient name -r` and `recipient rm -r` return an error when a name matches no lock file at all.
+- Surfaced non-`ErrNotExist` errors when reading the global private key instead of reporting that no key was found.
+- Rejected empty `--name ""` on `recipient add` and errored on ambiguous duplicate names when resolving recipients by name.
 - Fixed hero section layout on mobile viewports.
+
+### Security
+
+- Rejected invalid UTF-8 and control or invisible formatting characters (`Cf`) in recipient names, and sanitized unsafe control, formatting, and line/paragraph separator (`Zl`/`Zp`) runes when displaying them.
+- Labeled unverified pusher names as `(self-named <name>)` in `pull` trust prompts and errors so an untrusted signer cannot impersonate a teammate.
 
 ## [0.11.0] - 2026-12-06
 

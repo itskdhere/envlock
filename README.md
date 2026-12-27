@@ -19,7 +19,7 @@
 Zero-cloud, tamper-evident encryption for your `.env` files.  
 Keep `.env` local and out of Git, and commit an encrypted snapshot (`env.lock`) instead. Each teammate decrypts it with their own key.
 
-📖 **Docs:** [envlock.itskdhere.com/docs](https://envlock.itskdhere.com/docs) · **Changelog:** [envlock.itskdhere.com/changelog](https://envlock.itskdhere.com/changelog) ([`CHANGELOG.md`](CHANGELOG.md))
+📖 **Docs:** [envlock.itskdhere.com/docs](https://envlock.itskdhere.com/docs) · **Changelog:** [envlock.itskdhere.com/changelog](https://envlock.itskdhere.com/changelog) ([CHANGELOG.md](CHANGELOG.md))
 
 ## 🚀 Key Features
 
@@ -60,7 +60,7 @@ go install github.com/itskdhere/envlock@latest
 
 This installs only `envlock`. The other methods also add the `el` alias.
 
-For updating, uninstalling, pinning a specific version, or reading the scripts directly ([`install.sh`](https://envlock.itskdhere.com/install.sh), [`install.ps1`](https://envlock.itskdhere.com/install.ps1)), see the [installation docs](https://envlock.itskdhere.com/docs/installation).
+For updating, uninstalling, pinning a specific version, or reading the scripts directly ([install.sh](https://envlock.itskdhere.com/install.sh), [install.ps1](https://envlock.itskdhere.com/install.ps1)), see the [installation docs](https://envlock.itskdhere.com/docs/installation).
 
 ## 🛠️ Quick Start
 
@@ -74,16 +74,18 @@ el run -- npm start   # or run directly with secrets in memory, no .env on disk
 
 ## 📖 Command Reference
 
-| Command             | Alias                       | Description                                                                                                                                                                                              |
-| :------------------ | :-------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `envlock init`      | `el init`                   | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)                                                                                                                         |
-| `envlock keygen`    | `el keygen`                 | Generates a Curve25519 X25519 keypair (`-l` / `--local`, `-g` / `--global`, `-o` / `--out`, `--stdout`, `-y` / `--force`)                                                                                |
-| `envlock whoami`    | `el whoami`, `id`           | Prints your active public key and vault authorization status (`-a` / `--all` to list all key sources)                                                                                                    |
-| `envlock push`      | `el push`, `enc`, `encrypt` | Encrypts `.env` into `env.lock` for all authorized recipients (`-r` / `--recursive`, `-y` / `--force`)                                                                                                   |
-| `envlock pull`      | `el pull`, `dec`, `decrypt` | Decrypts `env.lock` into `.env`, asking before overwriting local changes (`-r` / `--recursive`, `-y` / `--force`)                                                                                        |
-| `envlock run`       | `el run`                    | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                                                                                                                            |
-| `envlock recipient` | `el recipient`, `rec`       | `list` (`ls`), `add <pubkey>` (`-n` / `--name`), `name <pubkey\|name> <new-name>` (`--clear`), `remove` (`rm`) `<pubkey\|name>` (`-r` / `--recursive` on all; `-y` / `--force` on `add`/`name`/`remove`) |
-| `envlock version`   | `el version`, `el -v`       | Prints version, commit hash, and target OS/architecture                                                                                                                                                  |
+| Command             | Alias                       | Description                                                                                  |
+| :------------------ | :-------------------------- | :------------------------------------------------------------------------------------------- |
+| `envlock init`      | `el init`                   | Prepares project safety defaults (`.gitignore`, `.gitattributes`, sample `.env`)             |
+| `envlock keygen`    | `el keygen`                 | Generates an X25519 keypair (`-l`, `-g`, `-o`, `--stdout`, `-y`)                             |
+| `envlock whoami`    | `el whoami`, `id`           | Prints your active public key and vault authorization status (`-a` / `--all`)                |
+| `envlock push`      | `el push`, `enc`, `encrypt` | Encrypts `.env` into `env.lock` for all authorized recipients (`-r`, `-y`)                   |
+| `envlock pull`      | `el pull`, `dec`, `decrypt` | Decrypts `env.lock` into `.env`, asking before overwriting local changes (`-r`, `-y`)        |
+| `envlock run`       | `el run`                    | Runs `-- <command>` with vault variables injected in memory (`--no-override`)                |
+| `envlock recipient` | `el recipient`, `rec`       | Manages recipients: `list`, `add`, `name`, and `remove` (`-r`; `-y` on mutating subcommands) |
+| `envlock version`   | `el version`, `el -v`       | Prints version, commit hash, and target OS/architecture                                      |
+
+`recipient` subcommands: `list` (`ls`), `add <pubkey>` (`-n` / `--name`), `name <pubkey|name> <new-name>` (`--clear`), `remove` (`rm`) `<pubkey|name>`.
 
 Common flags: `-e` / `--env <name>` and `-f` / `--file <path>` on `init`, `whoami`, `push`, `pull`, `run`, and `recipient`; `--key-file <path>` (or `-` for stdin) on `whoami`, `push`, `pull`, `run`, and `recipient` (optional for `recipient list`).
 
@@ -95,9 +97,9 @@ Full guides and reference live at [envlock.itskdhere.com/docs](https://envlock.i
 
 - **Getting Started:** [Quick Start](https://envlock.itskdhere.com/docs/quick-start) · [Installation, Updating & Uninstalling](https://envlock.itskdhere.com/docs/installation)
 - **Concepts:** [Keys](https://envlock.itskdhere.com/docs/keys) · [Security & Tamper Detection](https://envlock.itskdhere.com/docs/security) · [How It Works](https://envlock.itskdhere.com/docs/how-it-works)
-- **Guides:** [Team Access & `CODEOWNERS`](https://envlock.itskdhere.com/docs/team-access) · [Multiple Environments](https://envlock.itskdhere.com/docs/environments) · [Monorepos](https://envlock.itskdhere.com/docs/monorepos) · [CI/CD (Zero-Disk)](https://envlock.itskdhere.com/docs/ci-cd) · [Troubleshooting](https://envlock.itskdhere.com/docs/troubleshooting)
+- **Guides:** [Team Access & CODEOWNERS](https://envlock.itskdhere.com/docs/team-access) · [Multiple Environments](https://envlock.itskdhere.com/docs/environments) · [Monorepos](https://envlock.itskdhere.com/docs/monorepos) · [CI/CD (Zero-Disk)](https://envlock.itskdhere.com/docs/ci-cd) · [Troubleshooting](https://envlock.itskdhere.com/docs/troubleshooting)
 - **Reference:** [Commands](https://envlock.itskdhere.com/docs/commands) · [Configuration](https://envlock.itskdhere.com/docs/configuration)
-- **AI Resources:** [MCP Server](https://envlock.itskdhere.com/docs/mcp) · [`llms.txt` & Markdown](https://envlock.itskdhere.com/docs/llms-txt)
+- **AI Resources:** [MCP Server](https://envlock.itskdhere.com/docs/mcp) · [llms.txt & Markdown](https://envlock.itskdhere.com/docs/llms-txt)
 
 ## 🔒 Verifying Releases
 
@@ -118,7 +120,7 @@ gh attestation verify envlock_*_linux_amd64.tar.gz --repo itskdhere/envlock
 
 ## 🧑‍💻 Building from Source
 
-Requires the Go version in [`go.mod`](go.mod) and `make`.
+Requires the Go version in [go.mod](go.mod) and `make`.
 
 ```bash
 make build   # bin/envlock and bin/el
