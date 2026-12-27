@@ -143,42 +143,108 @@ function formatDate(date: string): string {
   }).format(parsed);
 }
 
-type ChangelogEntry =
-  | { kind: "release"; release: ChangelogRelease }
-  | {
-      kind: "group";
-      label: string;
-      id: string;
-      releases: ChangelogRelease[];
-    };
+type ReleaseItem = { kind: "release"; release: ChangelogRelease };
 
-function getMinorSeries(release: ChangelogRelease): string | null {
+type MinorGroup = {
+  kind: "minor";
+  label: string;
+  id: string;
+  releases: ChangelogRelease[];
+};
+
+type MajorGroup = {
+  kind: "major";
+  label: string;
+  id: string;
+  children: (ReleaseItem | MinorGroup)[];
+};
+
+type ChangelogEntry = ReleaseItem | MajorGroup;
+
+function parseSemver(
+  release: ChangelogRelease
+): { major: string; minor: string } | null {
   if (release.unreleased) return null;
   const match = release.version.match(/^v?(\d+)\.(\d+)\.\d+/);
   if (!match) return null;
-  return `v${match[1]}.${match[2]}.x`;
+  return { major: match[1], minor: match[2] };
 }
 
-function groupReleases(releases: ChangelogRelease[]): ChangelogEntry[] {
-  const latestReleased = releases.find((r) => !r.unreleased);
-  const latestSeries = latestReleased ? getMinorSeries(latestReleased) : null;
-  const entries: ChangelogEntry[] = [];
+function getMajorSeries(release: ChangelogRelease): string | null {
+  const ver = parseSemver(release);
+  return ver ? `v${ver.major}.x` : null;
+}
+
+function getMinorSeries(release: ChangelogRelease): string | null {
+  const ver = parseSemver(release);
+  return ver ? `v${ver.major}.${ver.minor}.x` : null;
+}
+
+function groupMinorSeries(
+  releases: ChangelogRelease[],
+  latestMinorSeries: string | null
+): (ReleaseItem | MinorGroup)[] {
+  const children: (ReleaseItem | MinorGroup)[] = [];
 
   for (let i = 0; i < releases.length;) {
     const release = releases[i];
     const series = getMinorSeries(release);
 
-    if (series && series !== latestSeries) {
+    if (series && series !== latestMinorSeries) {
       let j = i + 1;
       while (j < releases.length && getMinorSeries(releases[j]) === series) {
         j++;
       }
       if (j - i >= 2) {
-        entries.push({
-          kind: "group",
+        children.push({
+          kind: "minor",
           label: series,
           id: series,
           releases: releases.slice(i, j),
+        });
+        i = j;
+        continue;
+      }
+    }
+
+    children.push({ kind: "release", release });
+    i++;
+  }
+
+  return children;
+}
+
+function groupReleases(releases: ChangelogRelease[]): ChangelogEntry[] {
+  const latestReleased = releases.find((r) => !r.unreleased);
+  const latestMajorSeries = latestReleased
+    ? getMajorSeries(latestReleased)
+    : null;
+  const latestMinorSeries = latestReleased
+    ? getMinorSeries(latestReleased)
+    : null;
+  const entries: ChangelogEntry[] = [];
+
+  for (let i = 0; i < releases.length;) {
+    const release = releases[i];
+    const majorSeries = getMajorSeries(release);
+
+    if (majorSeries) {
+      let j = i + 1;
+      while (
+        j < releases.length &&
+        getMajorSeries(releases[j]) === majorSeries
+      ) {
+        j++;
+      }
+      if (j - i >= 2) {
+        entries.push({
+          kind: "major",
+          label: majorSeries,
+          id: majorSeries,
+          children: groupMinorSeries(
+            releases.slice(i, j),
+            majorSeries === latestMajorSeries ? latestMinorSeries : null
+          ),
         });
         i = j;
         continue;
@@ -196,18 +262,33 @@ function buildToc(entries: ChangelogEntry[]): TOCItemType[] {
   const toc: TOCItemType[] = [];
 
   for (const entry of entries) {
-    if (entry.kind === "group") {
+    if (entry.kind === "major") {
       toc.push({
         title: entry.label,
         url: `#${entry.id}`,
         depth: 2,
       });
-      for (const release of entry.releases) {
-        toc.push({
-          title: `v${release.version}`,
-          url: `#${release.id}`,
-          depth: 3,
-        });
+      for (const child of entry.children) {
+        if (child.kind === "minor") {
+          toc.push({
+            title: child.label,
+            url: `#${child.id}`,
+            depth: 3,
+          });
+          for (const release of child.releases) {
+            toc.push({
+              title: `v${release.version}`,
+              url: `#${release.id}`,
+              depth: 4,
+            });
+          }
+        } else {
+          toc.push({
+            title: `v${child.release.version}`,
+            url: `#${child.release.id}`,
+            depth: 3,
+          });
+        }
       }
     } else {
       toc.push({
@@ -372,32 +453,62 @@ export default async function ChangelogPage() {
 
           <div className="relative flex flex-col gap-12">
             {entries.map((entry) =>
-              entry.kind === "group" ? (
+              entry.kind === "major" ? (
                 <section
                   key={entry.id}
                   id={entry.id}
                   className="scroll-mt-24 flex flex-col gap-10 border-b pb-12 last:border-b-0 last:pb-0"
                 >
-                  <div className="flex items-center gap-3 font-mono text-xs text-fd-muted-foreground">
+                  <div className="flex items-center gap-3 font-mono text-sm font-medium text-fd-foreground/80">
                     <a
                       href={`#${entry.id}`}
-                      className="transition-colors hover:text-fd-foreground"
+                      className="transition-colors hover:text-fd-primary"
                     >
                       {entry.label}
                     </a>
                     <span
-                      className="h-px flex-1 bg-fd-border/70"
+                      className="h-px flex-1 bg-fd-border"
                       aria-hidden="true"
                     />
                   </div>
                   <div className="flex flex-col gap-12">
-                    {entry.releases.map((release) => (
-                      <ReleaseArticle
-                        key={release.id}
-                        release={release}
-                        isLatest={release.id === latestReleasedId}
-                      />
-                    ))}
+                    {entry.children.map((child) =>
+                      child.kind === "minor" ? (
+                        <section
+                          key={child.id}
+                          id={child.id}
+                          className="scroll-mt-24 flex flex-col gap-10 border-b pb-12 last:border-b-0 last:pb-0"
+                        >
+                          <div className="flex items-center gap-3 font-mono text-xs text-fd-muted-foreground">
+                            <a
+                              href={`#${child.id}`}
+                              className="transition-colors hover:text-fd-foreground"
+                            >
+                              {child.label}
+                            </a>
+                            <span
+                              className="h-px flex-1 bg-fd-border/70"
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-12">
+                            {child.releases.map((release) => (
+                              <ReleaseArticle
+                                key={release.id}
+                                release={release}
+                                isLatest={release.id === latestReleasedId}
+                              />
+                            ))}
+                          </div>
+                        </section>
+                      ) : (
+                        <ReleaseArticle
+                          key={child.release.id}
+                          release={child.release}
+                          isLatest={child.release.id === latestReleasedId}
+                        />
+                      )
+                    )}
                   </div>
                 </section>
               ) : (
