@@ -1,0 +1,456 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import {
+  IconAlignLeft,
+  IconExternalLink,
+  IconFileText,
+  IconTag,
+} from "@tabler/icons-react";
+import type { TOCItemType } from "fumadocs-core/toc";
+import { TOCProvider } from "fumadocs-ui/components/toc";
+import { ChangelogToc } from "@/components/changelog-toc";
+import { getChangelog, type ChangelogRelease } from "@/lib/changelog";
+import { appName, gitConfig, repoUrl } from "@/lib/shared";
+
+export const revalidate = false;
+
+const changelogDescription = `Release history and notable changes in ${appName}.`;
+const changelogOgImage = "/og/changelog/image.png";
+
+export const metadata: Metadata = {
+  title: "Changelog",
+  description: changelogDescription,
+  alternates: { canonical: "/changelog" },
+  openGraph: {
+    siteName: appName,
+    title: `Changelog | ${appName}`,
+    description: changelogDescription,
+    url: "/changelog",
+    type: "website",
+    images: changelogOgImage,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `Changelog | ${appName}`,
+    description: changelogDescription,
+    images: changelogOgImage,
+  },
+};
+
+const SECTION_BADGE_STYLES: Record<string, string> = {
+  added:
+    "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  changed:
+    "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  fixed: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  security:
+    "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  removed:
+    "border-neutral-500/25 bg-neutral-500/10 text-neutral-700 dark:text-neutral-300",
+  deprecated:
+    "border-orange-500/25 bg-orange-500/10 text-orange-700 dark:text-orange-300",
+};
+
+const INLINE_TOKEN_RE =
+  /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+
+function isSafeHref(href: string): boolean {
+  return (
+    href.startsWith("https://") ||
+    href.startsWith("http://") ||
+    href.startsWith("/") ||
+    href.startsWith("#")
+  );
+}
+
+function renderInline(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let key = 0;
+
+  for (const match of text.matchAll(INLINE_TOKEN_RE)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) {
+      nodes.push(text.slice(lastIndex, start));
+    }
+
+    if (match[1] !== undefined) {
+      nodes.push(
+        <code
+          key={key++}
+          className="rounded-md border bg-fd-muted/60 px-1.5 py-0.5 font-mono text-[0.8125rem] text-fd-foreground"
+        >
+          {match[1]}
+        </code>
+      );
+    } else if (match[2] !== undefined && match[3] !== undefined) {
+      const label = match[2];
+      const href = match[3];
+      if (!isSafeHref(href)) {
+        nodes.push(label);
+      } else if (href.startsWith("/") || href.startsWith("#")) {
+        nodes.push(
+          <Link
+            key={key++}
+            href={href}
+            className="font-medium text-fd-foreground underline decoration-fd-border underline-offset-4 transition-colors hover:decoration-fd-primary"
+          >
+            {label}
+          </Link>
+        );
+      } else {
+        nodes.push(
+          <a
+            key={key++}
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-medium text-fd-foreground underline decoration-fd-border underline-offset-4 transition-colors hover:decoration-fd-primary"
+          >
+            {label}
+          </a>
+        );
+      }
+    } else if (match[4] !== undefined) {
+      nodes.push(
+        <strong key={key++} className="font-semibold text-fd-foreground">
+          {match[4]}
+        </strong>
+      );
+    } else if (match[5] !== undefined) {
+      nodes.push(<em key={key++}>{match[5]}</em>);
+    }
+
+    lastIndex = start + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes;
+}
+
+function formatDate(date: string): string {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return date;
+  return new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(parsed);
+}
+
+type ChangelogEntry =
+  | { kind: "release"; release: ChangelogRelease }
+  | {
+      kind: "group";
+      label: string;
+      id: string;
+      releases: ChangelogRelease[];
+    };
+
+function getMinorSeries(release: ChangelogRelease): string | null {
+  if (release.unreleased) return null;
+  const match = release.version.match(/^v?(\d+)\.(\d+)\.\d+/);
+  if (!match) return null;
+  return `v${match[1]}.${match[2]}.x`;
+}
+
+function groupReleases(releases: ChangelogRelease[]): ChangelogEntry[] {
+  const latestReleased = releases.find((r) => !r.unreleased);
+  const latestSeries = latestReleased ? getMinorSeries(latestReleased) : null;
+  const entries: ChangelogEntry[] = [];
+
+  for (let i = 0; i < releases.length;) {
+    const release = releases[i];
+    const series = getMinorSeries(release);
+
+    if (series && series !== latestSeries) {
+      let j = i + 1;
+      while (j < releases.length && getMinorSeries(releases[j]) === series) {
+        j++;
+      }
+      if (j - i >= 2) {
+        entries.push({
+          kind: "group",
+          label: series,
+          id: series,
+          releases: releases.slice(i, j),
+        });
+        i = j;
+        continue;
+      }
+    }
+
+    entries.push({ kind: "release", release });
+    i++;
+  }
+
+  return entries;
+}
+
+function buildToc(entries: ChangelogEntry[]): TOCItemType[] {
+  const toc: TOCItemType[] = [];
+
+  for (const entry of entries) {
+    if (entry.kind === "group") {
+      toc.push({
+        title: entry.label,
+        url: `#${entry.id}`,
+        depth: 2,
+      });
+      for (const release of entry.releases) {
+        toc.push({
+          title: `v${release.version}`,
+          url: `#${release.id}`,
+          depth: 3,
+        });
+      }
+    } else {
+      toc.push({
+        title: entry.release.unreleased
+          ? "Unreleased"
+          : `v${entry.release.version}`,
+        url: `#${entry.release.id}`,
+        depth: 2,
+      });
+    }
+  }
+
+  return toc;
+}
+
+function ReleaseArticle({
+  release,
+  isLatest,
+}: {
+  release: ChangelogRelease;
+  isLatest: boolean;
+}) {
+  return (
+    <article
+      id={release.id}
+      className="scroll-mt-24 grid gap-4 border-b pb-12 last:border-b-0 last:pb-0 md:grid-cols-[12rem_1fr] md:gap-8"
+    >
+      <div className="flex flex-col items-start gap-2 md:sticky md:top-24 md:self-start">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl leading-none">
+            <a
+              href={`#${release.id}`}
+              className="font-mono font-semibold tracking-tight text-fd-foreground transition-colors hover:text-fd-primary"
+            >
+              {release.unreleased ? "Unreleased" : `v${release.version}`}
+            </a>
+          </h2>
+          {release.unreleased && (
+            <span className="rounded-md border border-dashed px-1.5 py-0.5 font-mono text-[11px] font-medium text-fd-muted-foreground">
+              Upcoming
+            </span>
+          )}
+          {isLatest && (
+            <span className="rounded-md bg-fd-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-fd-primary">
+              Latest
+            </span>
+          )}
+        </div>
+
+        {release.date && (
+          <time
+            dateTime={release.date}
+            className="font-mono text-xs text-fd-muted-foreground"
+          >
+            {formatDate(release.date)}
+          </time>
+        )}
+
+        {release.compareUrl && (
+          <a
+            href={release.compareUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="inline-flex items-center gap-1 text-xs text-fd-muted-foreground transition-colors hover:text-fd-foreground"
+          >
+            {release.unreleased ? "Compare on GitHub" : "View release"}
+            <IconExternalLink aria-hidden="true" className="size-3" />
+          </a>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-6">
+        {release.sections.map((section) => {
+          const badgeStyle =
+            SECTION_BADGE_STYLES[section.title.toLowerCase()] ??
+            "border-fd-border bg-fd-muted/60 text-fd-muted-foreground";
+
+          return (
+            <section key={section.title} className="flex flex-col gap-3">
+              <h3 className="text-xs leading-none">
+                <span
+                  className={`inline-flex items-center rounded-md border px-2 py-0.5 font-sans text-xs font-medium tracking-normal ${badgeStyle}`}
+                >
+                  {section.title}
+                </span>
+              </h3>
+              <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-6 text-fd-muted-foreground marker:text-fd-border md:text-[0.9375rem]">
+                {section.items.map((item, idx) => (
+                  <li key={idx}>{renderInline(item)}</li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
+
+export default async function ChangelogPage() {
+  const releases = await getChangelog();
+  const latestReleasedId = releases.find((r) => !r.unreleased)?.id;
+  const entries = groupReleases(releases);
+  const toc = buildToc(entries);
+
+  return (
+    <TOCProvider toc={toc}>
+      <div className="mx-auto grid w-full max-w-(--fd-layout-width) grid-cols-1 gap-12 px-4 py-12 md:py-16 xl:grid-cols-[minmax(0,1fr)_auto]">
+        <main className="flex min-w-0 flex-col gap-12">
+          <header className="flex flex-col gap-4 border-b pb-8">
+            <h1 className="text-4xl tracking-tight md:text-5xl">Changelog</h1>
+            <p className="max-w-2xl text-base text-fd-muted-foreground md:text-lg">
+              All notable changes to {appName}, rendered directly from{" "}
+              <code className="rounded-md border bg-fd-muted/60 px-1.5 py-0.5 font-mono text-sm text-fd-foreground">
+                CHANGELOG.md
+              </code>
+              .
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+              <a
+                href={`${repoUrl}/releases`}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 rounded-full border bg-fd-card px-3.5 py-1.5 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
+              >
+                <IconTag aria-hidden="true" className="size-4" />
+                GitHub Releases
+                <IconExternalLink aria-hidden="true" className="size-3.5" />
+              </a>
+              <a
+                href={`${repoUrl}/blob/${gitConfig.branch}/CHANGELOG.md`}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 rounded-full border bg-fd-card px-3.5 py-1.5 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
+              >
+                <IconFileText aria-hidden="true" className="size-4" />
+                View CHANGELOG.md
+                <IconExternalLink aria-hidden="true" className="size-3.5" />
+              </a>
+            </div>
+            <details className="group mt-2 rounded-xl border bg-fd-card text-sm xl:hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-fd-muted-foreground [&::-webkit-details-marker]:hidden">
+                <IconAlignLeft aria-hidden="true" className="size-4" />
+                On this page
+              </summary>
+              <nav
+                aria-label="On this page"
+                className="flex flex-wrap gap-1.5 border-t px-4 py-3"
+              >
+                {toc.map((item) => (
+                  <a
+                    key={item.url}
+                    href={item.url}
+                    className="rounded-md border bg-fd-background px-2 py-1 font-mono text-xs text-fd-muted-foreground transition-colors hover:border-fd-primary/40 hover:text-fd-foreground"
+                  >
+                    {item.title}
+                  </a>
+                ))}
+              </nav>
+            </details>
+          </header>
+
+          <div className="relative flex flex-col gap-12">
+            {entries.map((entry) =>
+              entry.kind === "group" ? (
+                <section
+                  key={entry.id}
+                  id={entry.id}
+                  className="scroll-mt-24 flex flex-col gap-10 border-b pb-12 last:border-b-0 last:pb-0"
+                >
+                  <div className="flex items-center gap-3 font-mono text-xs text-fd-muted-foreground">
+                    <a
+                      href={`#${entry.id}`}
+                      className="transition-colors hover:text-fd-foreground"
+                    >
+                      {entry.label}
+                    </a>
+                    <span
+                      className="h-px flex-1 bg-fd-border/70"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-12">
+                    {entry.releases.map((release) => (
+                      <ReleaseArticle
+                        key={release.id}
+                        release={release}
+                        isLatest={release.id === latestReleasedId}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : (
+                <ReleaseArticle
+                  key={entry.release.id}
+                  release={entry.release}
+                  isLatest={entry.release.id === latestReleasedId}
+                />
+              )
+            )}
+          </div>
+
+          <footer className="flex flex-col items-center justify-between gap-4 border-t pt-8 font-mono text-sm text-fd-muted-foreground sm:flex-row">
+            <Link
+              href="/"
+              className="transition-colors hover:text-fd-foreground"
+            >
+              ← Back to {appName}
+            </Link>
+            <nav
+              aria-label="Footer links"
+              className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1"
+            >
+              <Link
+                href="/docs"
+                className="transition-colors hover:text-fd-foreground"
+              >
+                Docs
+              </Link>
+              <span aria-hidden="true">·</span>
+              <a
+                target="_blank"
+                rel="noreferrer noopener"
+                href={repoUrl}
+                className="transition-colors hover:text-fd-foreground"
+              >
+                GitHub
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                target="_blank"
+                rel="noreferrer noopener"
+                href={`${repoUrl}/releases/latest`}
+                className="transition-colors hover:text-fd-foreground"
+              >
+                Releases
+              </a>
+            </nav>
+          </footer>
+        </main>
+
+        <ChangelogToc />
+      </div>
+    </TOCProvider>
+  );
+}
