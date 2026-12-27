@@ -138,6 +138,12 @@ jobs:
             commit -m "envlock ${V}"
           git push origin HEAD:main
 
+      - name: Trigger Vercel redeploy
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        if: env.DEPLOY_HOOK != ''
+        run: curl -fsS -X POST "$DEPLOY_HOOK"
+
   winget:
     name: Publish to WinGet
     needs: build-and-release
