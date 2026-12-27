@@ -1193,8 +1193,10 @@ func TestMultiKeyLocalThenGlobalAndRecipientDetails(t *testing.T) {
 	}
 	buf.Reset()
 	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), globalRK)
-	if !strings.Contains(buf.String(), "is not authorized in env.lock") || !strings.Contains(buf.String(), "./envlock.key (local)") {
-		t.Fatalf("expected unauthorized warning + alternate local key hint, got:\n%s", buf.String())
+	if !strings.Contains(buf.String(), "is not authorized in env.lock") ||
+		!strings.Contains(buf.String(), "Public key: "+globalRK.pubStr) ||
+		!strings.Contains(buf.String(), "./envlock.key (local)") {
+		t.Fatalf("expected unauthorized warning, full public key, and alternate local key hint, got:\n%s", buf.String())
 	}
 }
 

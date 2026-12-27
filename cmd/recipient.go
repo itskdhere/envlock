@@ -104,6 +104,7 @@ func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, activ
 	fmt.Fprintln(w, ui.Subtle("  Active "+formatKeySummary(activeKey)))
 	if !slices.Contains(pubKeys, activeKey.pubStr) {
 		fmt.Fprintln(w, ui.Warning("Active key %s is not authorized in %s", activeKey.source, lockFile))
+		fmt.Fprintln(w, ui.Subtle("  Public key: "+activeKey.pubStr))
 		if altKeys := findAuthorizedCandidates(pubKeys, activeKey.pubStr, activeKey.source); len(altKeys) > 0 {
 			alt := altKeys[0]
 			if alt.path != "" {
