@@ -126,7 +126,7 @@ export default function HomePage() {
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3 md:justify-start">
             <InteractiveHoverLink href="/docs">
-              Get started
+              Get Started
             </InteractiveHoverLink>
             <a
               target="_blank"
@@ -138,7 +138,7 @@ export default function HomePage() {
                 aria-hidden="true"
                 className="size-4 [&_path]:fill-current"
               />
-              GitHub
+              View on GitHub
             </a>
           </div>
           <div className="mt-10 max-w-2xl text-start">
@@ -231,12 +231,10 @@ export default function HomePage() {
           </Link>
           <span aria-hidden="true">·</span>
           <a
-            target="_blank"
-            rel="noreferrer noopener"
-            href={repoUrl}
+            href="/changelog/rss.xml"
             className="transition-colors hover:text-fd-foreground"
           >
-            GitHub
+            RSS
           </a>
           <span aria-hidden="true">·</span>
           <a

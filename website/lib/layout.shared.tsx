@@ -37,7 +37,7 @@ export function baseOptions({ showVersion = true } = {}): BaseLayoutProps {
             {appName}
           </span>
           {showVersion && (
-            <span className="rounded-md bg-fd-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-medium tracking-normal text-fd-primary">
+            <span className="rounded-full bg-fd-primary/10 px-2 py-0.5 font-mono text-[11px] font-medium tracking-normal text-fd-primary">
               {appVersion}
             </span>
           )}

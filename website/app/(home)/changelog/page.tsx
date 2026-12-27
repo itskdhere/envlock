@@ -47,20 +47,6 @@ export const metadata: Metadata = {
   },
 };
 
-const SECTION_BADGE_STYLES: Record<string, string> = {
-  added:
-    "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  changed:
-    "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  fixed: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  security:
-    "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
-  removed:
-    "border-neutral-500/25 bg-neutral-500/10 text-neutral-700 dark:text-neutral-300",
-  deprecated:
-    "border-orange-500/25 bg-orange-500/10 text-orange-700 dark:text-orange-300",
-};
-
 const INLINE_TOKEN_RE =
   /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 
@@ -374,29 +360,19 @@ function ReleaseArticle({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-6">
-        {release.sections.map((section) => {
-          const badgeStyle =
-            SECTION_BADGE_STYLES[section.title.toLowerCase()] ??
-            "border-fd-border bg-fd-muted/60 text-fd-muted-foreground";
-
-          return (
-            <section key={section.title} className="flex flex-col gap-3">
-              <h3 className="text-xs leading-none">
-                <span
-                  className={`inline-flex items-center rounded-md border px-2 py-0.5 font-sans text-xs font-medium tracking-normal ${badgeStyle}`}
-                >
-                  {section.title}
-                </span>
-              </h3>
-              <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-6 text-fd-muted-foreground marker:text-fd-border md:text-[0.9375rem]">
-                {section.items.map((item, idx) => (
-                  <li key={idx}>{renderInline(item)}</li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+      <div className="flex min-w-0 flex-col gap-7">
+        {release.sections.map((section) => (
+          <section key={section.title} className="flex flex-col gap-2">
+            <h3 className="text-lg leading-snug text-fd-foreground">
+              {section.title}
+            </h3>
+            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-6 text-fd-muted-foreground marker:text-fd-muted-foreground/50 md:text-[0.9375rem]">
+              {section.items.map((item, idx) => (
+                <li key={idx}>{renderInline(item)}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </article>
   );
@@ -561,12 +537,10 @@ export default async function ChangelogPage() {
               </Link>
               <span aria-hidden="true">·</span>
               <a
-                target="_blank"
-                rel="noreferrer noopener"
-                href={repoUrl}
+                href="/changelog/rss.xml"
                 className="transition-colors hover:text-fd-foreground"
               >
-                GitHub
+                RSS
               </a>
               <span aria-hidden="true">·</span>
               <a
@@ -576,13 +550,6 @@ export default async function ChangelogPage() {
                 className="transition-colors hover:text-fd-foreground"
               >
                 Releases
-              </a>
-              <span aria-hidden="true">·</span>
-              <a
-                href="/changelog/rss.xml"
-                className="transition-colors hover:text-fd-foreground"
-              >
-                RSS
               </a>
             </nav>
           </footer>
