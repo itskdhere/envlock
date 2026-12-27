@@ -31,7 +31,7 @@ var whoamiCmd = &cobra.Command{
 	Short:   "Print your active public identity key",
 	Long: `Derives and prints the public key (el_pub_...) for your active private key.
 Never prints your private key, and works even if the .pub file is missing or the
-key comes from ENVLOCK_KEY or --key-file.
+key comes from ENVLOCK_KEY, ENVLOCK_KEY_PATH, or --key-file.
 
 In a terminal, shows the key source, vault authorization status (if env.lock exists),
 and any shadowed keys. When piped, prints only the bare public key (or one per line

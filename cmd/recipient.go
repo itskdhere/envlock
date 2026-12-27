@@ -33,7 +33,7 @@ var (
 var recipientCmd = &cobra.Command{
 	Use:     "recipient",
 	Aliases: []string{"rec"},
-	Short:   "List, add, or remove the public keys that can decrypt env.lock",
+	Short:   "List, name, add, or remove the public keys that can decrypt env.lock",
 	// Without RunE, cobra prints help and exits 0 on a mistyped subcommand.
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -135,7 +135,8 @@ var recipientAddCmd = &cobra.Command{
 	Use:   "add <pubkey>",
 	Short: "Authorize a public key to decrypt env.lock",
 	Long: `Decrypts env.lock with your private key and re-encrypts it under a fresh DEK
-for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keygen').`,
+for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keygen').
+Pass --name (-n) to attach an optional unique name to the new recipient.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		key, err := parseRecipient(args[0])
@@ -169,6 +170,9 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 				return fmt.Errorf("%s is already a recipient", key)
 			}
 			if err == nil {
+				if nameSet {
+					fmt.Println(ui.Success("Named %s as %q in %s", key, flagRecipientName, paths.LockFile))
+				}
 				fmt.Println(commitHint(paths.LockFile))
 			}
 			return err

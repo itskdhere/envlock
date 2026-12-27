@@ -1908,8 +1908,13 @@ func TestRecipientNames(t *testing.T) {
 		}
 
 		flagRecipientName = "bob-laptop"
-		if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err != nil {
-			t.Fatalf("recipient add --name failed: %v", err)
+		addOut := captureStdout(t, func() {
+			if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err != nil {
+				t.Fatalf("recipient add --name failed: %v", err)
+			}
+		})
+		if !strings.Contains(addOut, fmt.Sprintf("Named %s as %q in env.lock", bobPubStr, "bob-laptop")) {
+			t.Fatalf("expected recipient add --name output to echo assigned name, got:\n%s", addOut)
 		}
 		flagRecipientName = ""
 
@@ -2219,9 +2224,8 @@ func TestRecipientNames(t *testing.T) {
 		inTempProject(t)
 		t.Setenv("NO_COLOR", "1")
 
-		alice, alicePub, _ := crypto.GenerateKeyPair()
+		alice, _, _ := crypto.GenerateKeyPair()
 		_, bobPub, _ := crypto.GenerateKeyPair()
-		_ = crypto.FormatPublicKey(alicePub)
 		bobPubStr := crypto.FormatPublicKey(bobPub)
 		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
 
