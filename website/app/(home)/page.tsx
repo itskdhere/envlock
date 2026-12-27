@@ -51,7 +51,19 @@ const features = [
   {
     icon: IconTerminal2,
     title: "Short alias",
-    body: "Use envlock, or just el.",
+    body: (
+      <>
+        Use{" "}
+        <code className="rounded border bg-fd-muted/60 px-1 py-0.5 font-mono text-[0.8125rem] text-fd-foreground">
+          envlock
+        </code>
+        , or just{" "}
+        <code className="rounded border bg-fd-muted/60 px-1 py-0.5 font-mono text-[0.8125rem] text-fd-foreground">
+          el
+        </code>
+        .
+      </>
+    ),
   },
 ];
 

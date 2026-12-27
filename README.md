@@ -19,7 +19,8 @@
 Zero-cloud, tamper-evident encryption for your `.env` files.  
 Keep `.env` local and out of Git, and commit an encrypted snapshot (`env.lock`) instead. Each teammate decrypts it with their own key.
 
-📖 **Docs:** [envlock.itskdhere.com/docs](https://envlock.itskdhere.com/docs) · **Changelog:** [envlock.itskdhere.com/changelog](https://envlock.itskdhere.com/changelog) ([CHANGELOG.md](CHANGELOG.md))
+📖 **Docs:** [envlock.itskdhere.com/docs](https://envlock.itskdhere.com/docs)  
+📋 **Changelog:** [envlock.itskdhere.com/changelog](https://envlock.itskdhere.com/changelog) ([CHANGELOG.md](CHANGELOG.md))
 
 ## 🚀 Key Features
 
