@@ -50,6 +50,7 @@ func push(paths env.Paths) error {
 	}
 
 	var recipientPubKeys []string
+	var recipientNames map[string]string
 	existingVault, vaultDigest, err := vault.ReadVaultWithDigest(paths.LockFile)
 	switch {
 	case err == nil:
@@ -64,7 +65,8 @@ func push(paths env.Paths) error {
 		if err != nil {
 			return err
 		}
-		if err := confirmNewRecipients(paths.LockFile, recipientPubKeys, flagPushForce); err != nil {
+		recipientNames = existingVault.RecipientNames()
+		if err := confirmNewRecipients(paths.LockFile, recipientPubKeys, recipientNames, flagPushForce); err != nil {
 			return err
 		}
 		if err := confirmStaleVaultOverwrite(paths, vaultDigest, decrypted, rawEnv, flagPushForce); err != nil {
@@ -77,7 +79,7 @@ func push(paths env.Paths) error {
 		return fmt.Errorf("refusing to overwrite %s: %w", paths.LockFile, err)
 	}
 
-	newDigest, err := sealVaultWithSigner(paths.LockFile, rawEnv, recipientPubKeys, rk)
+	newDigest, err := sealVaultNamedWithSigner(paths.LockFile, rawEnv, recipientPubKeys, recipientNames, rk)
 	if err != nil {
 		return err
 	}
@@ -191,11 +193,15 @@ func isVaultSynced(lockFile, digest string) bool {
 }
 
 func sealVault(lockFile string, plaintext []byte, pubKeys []string) error {
-	_, err := sealVaultWithSigner(lockFile, plaintext, pubKeys, nil)
+	_, err := sealVaultNamedWithSigner(lockFile, plaintext, pubKeys, nil, nil)
 	return err
 }
 
 func sealVaultWithSigner(lockFile string, plaintext []byte, pubKeys []string, signer *resolvedKey) (string, error) {
+	return sealVaultNamedWithSigner(lockFile, plaintext, pubKeys, nil, signer)
+}
+
+func sealVaultNamedWithSigner(lockFile string, plaintext []byte, pubKeys []string, names map[string]string, signer *resolvedKey) (string, error) {
 	dek, err := crypto.GenerateDEK()
 	if err != nil {
 		return "", fmt.Errorf("failed to generate DEK: %w", err)
@@ -217,6 +223,7 @@ func sealVaultWithSigner(lockFile string, plaintext []byte, pubKeys []string, si
 
 		recipientEntries = append(recipientEntries, vault.RecipientEntry{
 			PubKey:          pubKeyStr,
+			Name:            names[pubKeyStr],
 			EphemeralPubKey: crypto.FormatPublicKey(ephPub),
 			WrappedDEK:      wrappedDEKHex,
 		})

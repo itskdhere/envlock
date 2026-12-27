@@ -128,14 +128,15 @@ func decryptVaultWithKeyAndDigest(lockFile string, askTrust bool) ([]byte, *reso
 		return nil, nil, "", err
 	}
 	if keys, err := uniqueRecipients(envelope); err == nil {
+		names := envelope.RecipientNames()
 		unknown, unknownErr := unknownRecipients(lockFile, keys)
 		trusted := len(unknown) == 0
 		if !trusted {
-			fmt.Fprintln(os.Stderr, unknownRecipientsWarning(lockFile, unknown))
+			fmt.Fprintln(os.Stderr, unknownRecipientsWarning(lockFile, unknown, names))
 			// The signature only proves the pusher is listed in the file itself; the pusher must also be in this machine's baseline.
 			if pusher, err := parseRecipient(envelope.Pusher); err == nil && slices.Contains(unknown, pusher) {
-				if !askTrust || !confirm(fmt.Sprintf("%s was signed by %s, a key you haven't verified. Trust it?", lockFile, shortPubKey(pusher))) {
-					return nil, nil, "", fmt.Errorf("%s was signed by a key you haven't verified (%s); check it with your team, then run 'el pull' to trust it or 'el recipient rm' to remove it", lockFile, pusher)
+				if !askTrust || !confirm(fmt.Sprintf("%s was signed by %s, a key you haven't verified. Trust it?", lockFile, formatRecipientShort(pusher, names[pusher]))) {
+					return nil, nil, "", fmt.Errorf("%s was signed by a key you haven't verified (%s); check it with your team, then run 'el pull' to trust it or 'el recipient rm' to remove it", lockFile, formatRecipient(pusher, names[pusher]))
 				}
 				trusted = true
 			}

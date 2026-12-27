@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/itskdhere/envlock/pkg/crypto"
 	"github.com/itskdhere/envlock/pkg/env"
@@ -22,8 +24,10 @@ import (
 )
 
 var (
-	flagRecipientForce    bool
-	errRecipientUnchanged = errors.New("recipient unchanged")
+	flagRecipientForce     bool
+	flagRecipientName      string
+	flagRecipientClearName bool
+	errRecipientUnchanged  = errors.New("recipient unchanged")
 )
 
 var recipientCmd = &cobra.Command{
@@ -78,11 +82,11 @@ func listRecipients(paths env.Paths, seen map[string]bool) error {
 	if rk, err := loadResolvedKey(); err == nil {
 		activeKey = rk
 	}
-	printRecipientDetails(os.Stdout, lockFile, pubKeys, activeKey)
+	printRecipientDetails(os.Stdout, lockFile, pubKeys, envelope.RecipientNames(), activeKey)
 	return nil
 }
 
-func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, activeKey *resolvedKey) {
+func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, names map[string]string, activeKey *resolvedKey) {
 	callerPubStr := ""
 	if activeKey != nil {
 		callerPubStr = activeKey.pubStr
@@ -90,10 +94,14 @@ func printRecipientDetails(w io.Writer, lockFile string, pubKeys []string, activ
 
 	fmt.Fprintf(w, "Authorized recipients for %s (%d total):\n", ui.Bold(lockFile), len(pubKeys))
 	for _, key := range pubKeys {
+		line := key
+		if name := names[key]; name != "" {
+			line = fmt.Sprintf("%s  %s", ui.Bold(name), key)
+		}
 		if key == callerPubStr {
-			fmt.Fprintf(w, "  • %s %s\n", key, ui.Highlight("(you)"))
+			fmt.Fprintf(w, "  • %s %s\n", line, ui.Highlight("(you)"))
 		} else {
-			fmt.Fprintf(w, "  • %s\n", key)
+			fmt.Fprintf(w, "  • %s\n", line)
 		}
 	}
 
@@ -134,10 +142,21 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 		if err != nil {
 			return err
 		}
+		if flagRecipientName != "" {
+			if err := validateRecipientName(flagRecipientName); err != nil {
+				return err
+			}
+		}
 		return forEachTarget(lockFileOf, func(paths env.Paths) error {
-			err := editRecipients(paths.LockFile, key, func(keys []string, _ string) ([]string, error) {
+			err := editRecipients(paths.LockFile, key, func(keys []string, names map[string]string, _ string) ([]string, error) {
 				if slices.Contains(keys, key) {
 					return nil, errRecipientUnchanged
+				}
+				if flagRecipientName != "" {
+					if conflictPub, ok := findNameConflict(names, key, flagRecipientName); ok {
+						return nil, fmt.Errorf("name %q is already used by %s", flagRecipientName, conflictPub)
+					}
+					names[key] = flagRecipientName
 				}
 				return append(keys, key), nil
 			})
@@ -156,46 +175,142 @@ for the existing recipients plus <pubkey> (an el_pub_... key from 'envlock keyge
 	},
 }
 
+var recipientNameCmd = &cobra.Command{
+	Use:   "name <pubkey|name> [new-name]",
+	Short: "Set, change, or clear a recipient's name in env.lock",
+	Long: `Assigns an optional, unique name to an authorized recipient in env.lock.
+Names are authenticated as part of env.lock and preserved across pushes.
+Pass --clear with a single argument to remove a recipient's name.`,
+	Args: cobra.RangeArgs(1, 2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if flagRecipientClearName {
+			if len(args) != 1 {
+				return errors.New("expected <pubkey|name> when using --clear")
+			}
+		} else {
+			if len(args) != 2 {
+				return errors.New("expected <pubkey|name> <new-name> (or pass --clear)")
+			}
+			if err := validateRecipientName(args[1]); err != nil {
+				return err
+			}
+		}
+		return forEachTarget(lockFileOf, func(paths env.Paths) error {
+			lockFile := paths.LockFile
+			var targetPub, oldName string
+			err := editRecipients(lockFile, "", func(keys []string, names map[string]string, _ string) ([]string, error) {
+				var err error
+				targetPub, _, err = resolveRecipientArg(args[0], keys, names)
+				if err != nil {
+					if flagRecursive && !strings.HasPrefix(args[0], "el_pub_") {
+						return nil, errRecipientUnchanged
+					}
+					return nil, err
+				}
+				if !slices.Contains(keys, targetPub) {
+					if flagRecursive {
+						return nil, errRecipientUnchanged
+					}
+					return nil, fmt.Errorf("%s is not a recipient", targetPub)
+				}
+				oldName = names[targetPub]
+				if flagRecipientClearName {
+					if oldName == "" {
+						return nil, errRecipientUnchanged
+					}
+					delete(names, targetPub)
+					return keys, nil
+				}
+				newName := args[1]
+				if oldName == newName {
+					return nil, errRecipientUnchanged
+				}
+				if conflictPub, ok := findNameConflict(names, targetPub, newName); ok {
+					return nil, fmt.Errorf("name %q is already used by %s", newName, conflictPub)
+				}
+				names[targetPub] = newName
+				return keys, nil
+			})
+			if errors.Is(err, errRecipientUnchanged) {
+				if flagRecursive {
+					fmt.Println(ui.Info("no change for %q in %s; skipping", args[0], lockFile))
+					return nil
+				}
+				if flagRecipientClearName {
+					return fmt.Errorf("no name set for %s", targetPub)
+				}
+				return fmt.Errorf("%s is already named %q", targetPub, args[1])
+			}
+			if err != nil {
+				return err
+			}
+			if flagRecipientClearName {
+				fmt.Println(ui.Success("Cleared name %q from %s in %s", oldName, targetPub, lockFile))
+			} else {
+				fmt.Println(ui.Success("Named %s as %q in %s", targetPub, args[1], lockFile))
+			}
+			fmt.Println(commitHint(lockFile))
+			return nil
+		})
+	},
+}
+
 var recipientRemoveCmd = &cobra.Command{
-	Use:     "remove <pubkey>",
+	Use:     "remove <pubkey|name>",
 	Aliases: []string{"rm"},
-	Short:   "Revoke a public key's access to env.lock",
+	Short:   "Revoke a recipient's access to env.lock",
 	Long: `Decrypts env.lock with your private key and re-encrypts it under a brand-new DEK
 for the remaining recipients, so the removed key can't decrypt it.
 The removed key still decrypts older env.lock versions in Git history and already
 had the plaintext, so rotate the secrets it could read.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		key, err := parseRecipient(args[0])
-		if err != nil {
-			return err
-		}
 		return forEachTarget(lockFileOf, func(paths env.Paths) error {
 			lockFile := paths.LockFile
-			err := editRecipients(lockFile, "", func(keys []string, self string) ([]string, error) {
-				i := slices.Index(keys, key)
+			var removedPub, removedName string
+			err := editRecipients(lockFile, "", func(keys []string, names map[string]string, self string) ([]string, error) {
+				target, byName, err := resolveRecipientArg(args[0], keys, names)
+				if err != nil {
+					if !strings.HasPrefix(args[0], "el_pub_") && flagRecursive {
+						return nil, errRecipientUnchanged
+					}
+					return nil, err
+				}
+				i := slices.Index(keys, target)
 				if i < 0 {
+					removedPub = target
 					return nil, errRecipientUnchanged
 				}
 				if len(keys) == 1 {
 					return nil, errors.New("refusing to remove the last recipient: nobody could decrypt the vault")
 				}
-				if key == self && !flagRecipientForce && !confirm("Remove your own key? You won't be able to decrypt the vault anymore") {
+				removedPub = target
+				removedName = names[target]
+				display := formatRecipient(target, removedName)
+				if target == self && !flagRecipientForce && !confirm(fmt.Sprintf("Remove your own key (%s)? You won't be able to decrypt the vault anymore", display)) {
 					return nil, errors.New("aborted: your key was not removed")
 				}
+				if target != self && byName && !flagRecipientForce && !confirm(fmt.Sprintf("Remove %s from %s?", display, lockFile)) {
+					return nil, errors.New("aborted: recipient was not removed")
+				}
+				delete(names, target)
 				return slices.Delete(keys, i, i+1), nil
 			})
 			if errors.Is(err, errRecipientUnchanged) {
 				if flagRecursive {
-					fmt.Println(ui.Info("%s is not a recipient of %s; skipping", shortPubKey(key), lockFile))
+					label := args[0]
+					if removedPub != "" {
+						label = shortPubKey(removedPub)
+					}
+					fmt.Println(ui.Info("%s is not a recipient of %s; skipping", label, lockFile))
 					return nil
 				}
-				return fmt.Errorf("%s is not a recipient", key)
+				return fmt.Errorf("%s is not a recipient", args[0])
 			}
 			if err != nil {
 				return err
 			}
-			fmt.Println(ui.Warning("%s can still decrypt older %s versions in Git history. Rotate the secrets it could read", key, lockFile))
+			fmt.Println(ui.Warning("%s can still decrypt older %s versions in Git history. Rotate the secrets it could read", formatRecipient(removedPub, removedName), lockFile))
 			fmt.Println(commitHint(lockFile))
 			return nil
 		})
@@ -247,16 +362,77 @@ func unknownRecipients(lockFile string, keys []string) ([]string, error) {
 	return unknown, nil
 }
 
-func unknownRecipientsWarning(lockFile string, unknown []string) string {
-	return ui.Warning("%s is also encrypted for key(s) you haven't encrypted it for before:\n  %s", lockFile, strings.Join(unknown, "\n  "))
+func validateRecipientName(name string) error {
+	if name == "" {
+		return errors.New("recipient name cannot be empty")
+	}
+	if utf8.RuneCountInString(name) > 64 {
+		return errors.New("recipient name must be at most 64 characters")
+	}
+	if strings.HasPrefix(name, "el_pub_") {
+		return errors.New("recipient name cannot start with 'el_pub_'")
+	}
+	if strings.HasPrefix(name, "-") {
+		return errors.New("recipient name cannot start with '-'")
+	}
+	for _, r := range name {
+		if unicode.IsSpace(r) {
+			return errors.New("recipient name cannot contain whitespace")
+		}
+	}
+	return nil
 }
 
-func confirmNewRecipients(lockFile string, keys []string, force bool) error {
+func findNameConflict(names map[string]string, targetPub, name string) (string, bool) {
+	for pub, existing := range names {
+		if pub != targetPub && strings.EqualFold(existing, name) {
+			return pub, true
+		}
+	}
+	return "", false
+}
+
+func resolveRecipientArg(arg string, keys []string, names map[string]string) (string, bool, error) {
+	if strings.HasPrefix(arg, "el_pub_") {
+		key, err := parseRecipient(arg)
+		return key, false, err
+	}
+	for _, k := range keys {
+		if name := names[k]; name != "" && strings.EqualFold(name, arg) {
+			return k, true, nil
+		}
+	}
+	return "", false, fmt.Errorf("no recipient named %q (pass a valid el_pub_... key or existing name)", arg)
+}
+
+func formatRecipient(pubKey, name string) string {
+	if name == "" {
+		return pubKey
+	}
+	return fmt.Sprintf("%s (%s)", name, pubKey)
+}
+
+func formatRecipientShort(pubKey, name string) string {
+	if name == "" {
+		return shortPubKey(pubKey)
+	}
+	return fmt.Sprintf("%s (%s)", name, shortPubKey(pubKey))
+}
+
+func unknownRecipientsWarning(lockFile string, unknown []string, names map[string]string) string {
+	lines := make([]string, len(unknown))
+	for i, k := range unknown {
+		lines[i] = formatRecipient(k, names[k])
+	}
+	return ui.Warning("%s is also encrypted for key(s) you haven't encrypted it for before:\n  %s", lockFile, strings.Join(lines, "\n  "))
+}
+
+func confirmNewRecipients(lockFile string, keys []string, names map[string]string, force bool) error {
 	unknown, err := unknownRecipients(lockFile, keys)
 	if err != nil || len(unknown) == 0 {
 		return err
 	}
-	fmt.Println(unknownRecipientsWarning(lockFile, unknown))
+	fmt.Println(unknownRecipientsWarning(lockFile, unknown, names))
 	if !force && !confirm("Encrypt for them too?") {
 		return errors.New("aborted: check these keys with your team, then rerun with --force / -y")
 	}
@@ -315,7 +491,7 @@ func isVaultSignedBaseline(lockFile string) bool {
 	return err == nil
 }
 
-func editRecipients(lockFile, allowedKey string, edit func(keys []string, self string) ([]string, error)) error {
+func editRecipients(lockFile, allowedKey string, edit func(keys []string, names map[string]string, self string) ([]string, error)) error {
 	envelope, preEditDigest, err := vault.ReadVaultWithDigest(lockFile)
 	if err != nil {
 		return fmt.Errorf("failed to read vault %s: %w", lockFile, err)
@@ -334,7 +510,8 @@ func editRecipients(lockFile, allowedKey string, edit func(keys []string, self s
 	if err != nil {
 		return err
 	}
-	keys, err = edit(keys, rk.pubStr)
+	names := envelope.RecipientNames()
+	keys, err = edit(keys, names, rk.pubStr)
 	if err != nil {
 		return err
 	}
@@ -342,11 +519,11 @@ func editRecipients(lockFile, allowedKey string, edit func(keys []string, self s
 	if allowedKey != "" {
 		toCheck = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return k == allowedKey })
 	}
-	if err := confirmNewRecipients(lockFile, toCheck, flagRecipientForce); err != nil {
+	if err := confirmNewRecipients(lockFile, toCheck, names, flagRecipientForce); err != nil {
 		return err
 	}
 	wasSynced := isVaultSynced(lockFile, preEditDigest)
-	newDigest, err := sealVaultWithSigner(lockFile, plaintext, keys, rk)
+	newDigest, err := sealVaultNamedWithSigner(lockFile, plaintext, keys, names, rk)
 	if err != nil {
 		return err
 	}
@@ -361,12 +538,14 @@ func editRecipients(lockFile, allowedKey string, edit func(keys []string, self s
 }
 
 func init() {
-	for _, c := range []*cobra.Command{recipientAddCmd, recipientRemoveCmd} {
-		c.Flags().BoolVarP(&flagRecipientForce, "force", "y", false, "Skip confirmations for unfamiliar recipients and removing your own key")
+	recipientAddCmd.Flags().StringVarP(&flagRecipientName, "name", "n", "", "Optional unique name for this recipient")
+	recipientNameCmd.Flags().BoolVar(&flagRecipientClearName, "clear", false, "Remove the recipient's name")
+	for _, c := range []*cobra.Command{recipientAddCmd, recipientNameCmd, recipientRemoveCmd} {
+		c.Flags().BoolVarP(&flagRecipientForce, "force", "y", false, "Skip confirmations for unfamiliar recipients and removing keys")
 	}
-	for _, c := range []*cobra.Command{recipientListCmd, recipientAddCmd, recipientRemoveCmd} {
+	for _, c := range []*cobra.Command{recipientListCmd, recipientAddCmd, recipientNameCmd, recipientRemoveCmd} {
 		c.Flags().BoolVarP(&flagRecursive, "recursive", "r", false, "Act on every env.lock in this directory and its subdirectories")
 	}
-	recipientCmd.AddCommand(recipientListCmd, recipientAddCmd, recipientRemoveCmd)
+	recipientCmd.AddCommand(recipientListCmd, recipientNameCmd, recipientAddCmd, recipientRemoveCmd)
 	rootCmd.AddCommand(recipientCmd)
 }

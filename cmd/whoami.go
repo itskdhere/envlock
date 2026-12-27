@@ -21,6 +21,7 @@ type vaultAuthStatus struct {
 	lockFile string
 	exists   bool
 	pubKeys  []string
+	names    map[string]string
 	err      error
 }
 
@@ -81,6 +82,7 @@ func inspectVault(lockFile string) vaultAuthStatus {
 		lockFile: lockFile,
 		exists:   true,
 		pubKeys:  envelope.PubKeys(),
+		names:    envelope.RecipientNames(),
 	}
 }
 
@@ -100,7 +102,11 @@ func printWhoamiDetails(w io.Writer, rk *resolvedKey, vs vaultAuthStatus, shadow
 		if len(vs.pubKeys) == 1 {
 			label = "recipient"
 		}
-		fmt.Fprintf(w, "%s   %s — %s (%d %s)\n", ui.Bold("Vault:"), vs.lockFile, ui.Good("authorized"), len(vs.pubKeys), label)
+		status := ui.Good("authorized")
+		if name := vs.names[rk.pubStr]; name != "" {
+			status = fmt.Sprintf("%s as %s", status, ui.Bold(name))
+		}
+		fmt.Fprintf(w, "%s   %s — %s (%d %s)\n", ui.Bold("Vault:"), vs.lockFile, status, len(vs.pubKeys), label)
 	case vs.exists:
 		fmt.Fprintf(w, "%s   %s — not authorized\n", ui.Bold("Vault:"), vs.lockFile)
 		needsAccess = true
@@ -141,7 +147,11 @@ func printWhoamiAll(w io.Writer, entries []discoveredKey, vs vaultAuthStatus) {
 		}
 		if vs.exists && vs.err == nil {
 			if slices.Contains(vs.pubKeys, e.pubStr) {
-				tags = append(tags, ui.Good("authorized"))
+				status := ui.Good("authorized")
+				if name := vs.names[e.pubStr]; name != "" {
+					status = fmt.Sprintf("%s as %s", status, ui.Bold(name))
+				}
+				tags = append(tags, status)
 			} else {
 				tags = append(tags, "not authorized")
 			}

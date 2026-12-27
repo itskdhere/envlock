@@ -47,6 +47,7 @@ func inTempProject(t *testing.T) string {
 	flagEnv, flagFile, flagKeyFile, cacheStdinKey, stdinKey = "", "", "", false, ""
 	flagKeygenGlobal, flagKeygenLocal, flagKeygenOut, flagKeygenStdout, flagKeygenForce = false, false, "", false, false
 	flagPullForce, flagRunNoOverride, flagPushForce, flagRecipientForce, flagRecursive, flagWhoamiAll = false, false, false, false, false, false
+	flagRecipientName, flagRecipientClearName = "", false
 	resetHelpFlags(rootCmd)
 	return dir
 }
@@ -1179,7 +1180,7 @@ func TestMultiKeyLocalThenGlobalAndRecipientDetails(t *testing.T) {
 		t.Fatalf("loadResolvedKey failed: %v", err)
 	}
 	var buf bytes.Buffer
-	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), localRK)
+	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), nil, localRK)
 	if !strings.Contains(buf.String(), "Active Key: ./envlock.key (local)") || !strings.Contains(buf.String(), "Shadowed key(s):") {
 		t.Fatalf("expected active and shadowed key details, got:\n%s", buf.String())
 	}
@@ -1192,7 +1193,7 @@ func TestMultiKeyLocalThenGlobalAndRecipientDetails(t *testing.T) {
 		t.Fatalf("loadResolvedKey for global failed: %v", err)
 	}
 	buf.Reset()
-	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), globalRK)
+	printRecipientDetails(&buf, "env.lock", envelope.PubKeys(), nil, globalRK)
 	if !strings.Contains(buf.String(), "is not authorized in env.lock") ||
 		!strings.Contains(buf.String(), "Public key: "+globalRK.pubStr) ||
 		!strings.Contains(buf.String(), "./envlock.key (local)") {
@@ -1832,6 +1833,188 @@ func TestWhoamiCommand(t *testing.T) {
 		}
 		if strings.Contains(pipedOut, "el_sec_") {
 			t.Fatal("whoami --all must never print private keys")
+		}
+	})
+}
+
+func TestRecipientNames(t *testing.T) {
+	t.Run("add with name, preserve on push, rename, clear, and keep version 1", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("initial push failed: %v", err)
+		}
+
+		flagRecipientName = "bob-laptop"
+		if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err != nil {
+			t.Fatalf("recipient add --name failed: %v", err)
+		}
+		flagRecipientName = ""
+
+		v, err := vault.ReadVault("env.lock")
+		if err != nil {
+			t.Fatalf("ReadVault failed: %v", err)
+		}
+		if v.Version != 1 {
+			t.Fatalf("expected version 1, got %d", v.Version)
+		}
+		names := v.RecipientNames()
+		if names[bobPubStr] != "bob-laptop" || names[alicePubStr] != "" {
+			t.Fatalf("unexpected names after add: %+v", names)
+		}
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=2\n"))
+		if err := pushCmd.RunE(pushCmd, nil); err != nil {
+			t.Fatalf("push after add failed: %v", err)
+		}
+		v, _ = vault.ReadVault("env.lock")
+		if v.RecipientNames()[bobPubStr] != "bob-laptop" {
+			t.Fatalf("push must preserve recipient names, got: %+v", v.RecipientNames())
+		}
+
+		if err := recipientNameCmd.RunE(recipientNameCmd, []string{alicePubStr, "alice"}); err != nil {
+			t.Fatalf("naming alice failed: %v", err)
+		}
+		if err := recipientNameCmd.RunE(recipientNameCmd, []string{"Bob-Laptop", "bob-desktop"}); err != nil {
+			t.Fatalf("renaming bob by name failed: %v", err)
+		}
+		v, _ = vault.ReadVault("env.lock")
+		if v.RecipientNames()[alicePubStr] != "alice" || v.RecipientNames()[bobPubStr] != "bob-desktop" {
+			t.Fatalf("unexpected names after rename: %+v", v.RecipientNames())
+		}
+
+		var buf bytes.Buffer
+		printRecipientDetails(&buf, "env.lock", v.PubKeys(), v.RecipientNames(), &resolvedKey{key: alice, pubStr: alicePubStr, source: "ENVLOCK_KEY"})
+		if !strings.Contains(buf.String(), "alice  "+alicePubStr+" (you)") || !strings.Contains(buf.String(), "bob-desktop  "+bobPubStr) {
+			t.Fatalf("unexpected recipient list details:\n%s", buf.String())
+		}
+
+		buf.Reset()
+		printWhoamiDetails(&buf, &resolvedKey{key: alice, pubStr: alicePubStr, source: "ENVLOCK_KEY"}, inspectVault("env.lock"), nil)
+		if !strings.Contains(buf.String(), "authorized as alice (2 recipients)") {
+			t.Fatalf("expected whoami to display recipient name, got:\n%s", buf.String())
+		}
+
+		piped := captureStdout(t, func() {
+			if err := recipientListCmd.RunE(recipientListCmd, nil); err != nil {
+				t.Fatalf("recipient ls failed: %v", err)
+			}
+		})
+		if strings.Contains(piped, "alice") || strings.Contains(piped, "bob-desktop") {
+			t.Fatalf("piped recipient ls must output bare pubkeys only, got:\n%s", piped)
+		}
+
+		flagRecipientClearName = true
+		if err := recipientNameCmd.RunE(recipientNameCmd, []string{"bob-desktop"}); err != nil {
+			t.Fatalf("clear name failed: %v", err)
+		}
+		flagRecipientClearName = false
+		v, _ = vault.ReadVault("env.lock")
+		if _, hasBob := v.RecipientNames()[bobPubStr]; hasBob {
+			t.Fatalf("expected bob name to be cleared, got: %+v", v.RecipientNames())
+		}
+	})
+
+	t.Run("validates names and rejects case-insensitive duplicates", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		for _, bad := range []string{"", "has space", "el_pub_fake", "-flag", strings.Repeat("a", 65)} {
+			if err := validateRecipientName(bad); err == nil {
+				t.Errorf("expected validateRecipientName(%q) to fail", bad)
+			}
+		}
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		_ = pushCmd.RunE(pushCmd, nil)
+		_ = recipientNameCmd.RunE(recipientNameCmd, []string{alicePubStr, "Alice"})
+
+		flagRecipientName = "alice"
+		if err := recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr}); err == nil || !strings.Contains(err.Error(), "already used") {
+			t.Fatalf("expected duplicate name error, got: %v", err)
+		}
+		flagRecipientName = ""
+
+		if err := recipientNameCmd.RunE(recipientNameCmd, []string{bobPubStr, "ci"}); err == nil || !strings.Contains(err.Error(), "not a recipient") {
+			t.Fatalf("expected not-a-recipient error, got: %v", err)
+		}
+	})
+
+	t.Run("tampering with name breaks pusher auth", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		alicePubStr := crypto.FormatPublicKey(alicePub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		_ = pushCmd.RunE(pushCmd, nil)
+		_ = recipientNameCmd.RunE(recipientNameCmd, []string{alicePubStr, "alice"})
+
+		v, _ := vault.ReadVault("env.lock")
+		v.Recipients[0].Name = "mallory"
+		if err := vault.WriteVault("env.lock", v); err != nil {
+			t.Fatalf("WriteVault failed: %v", err)
+		}
+		if err := pullCmd.RunE(pullCmd, nil); err == nil || !strings.Contains(err.Error(), "pusher signature verification") {
+			t.Fatalf("expected pusher signature error after name tampering, got: %v", err)
+		}
+	})
+
+	t.Run("remove by name confirms with full pubkey and preserves warnings", func(t *testing.T) {
+		inTempProject(t)
+		t.Setenv("NO_COLOR", "1")
+
+		alice, alicePub, _ := crypto.GenerateKeyPair()
+		_, bobPub, _ := crypto.GenerateKeyPair()
+		_ = crypto.FormatPublicKey(alicePub)
+		bobPubStr := crypto.FormatPublicKey(bobPub)
+		t.Setenv("ENVLOCK_KEY", crypto.FormatPrivateKey(alice))
+
+		_ = env.WriteEnvFile(".env", []byte("FOO=1\n"))
+		_ = pushCmd.RunE(pushCmd, nil)
+		flagRecipientName = "bob"
+		_ = recipientAddCmd.RunE(recipientAddCmd, []string{bobPubStr})
+		flagRecipientName = ""
+
+		withStdin(t, "n\n")
+		out := captureStdout(t, func() {
+			err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"bob"})
+			if err == nil || !strings.Contains(err.Error(), "aborted") {
+				t.Fatalf("expected abort when declining remove by name, got: %v", err)
+			}
+		})
+		if !strings.Contains(out, "bob ("+bobPubStr+")") {
+			t.Fatalf("expected confirmation prompt with name and full pubkey, got:\n%s", out)
+		}
+
+		withStdin(t, "y\n")
+		out = captureStdout(t, func() {
+			if err := recipientRemoveCmd.RunE(recipientRemoveCmd, []string{"bob"}); err != nil {
+				t.Fatalf("remove by name failed: %v", err)
+			}
+		})
+		if !strings.Contains(out, "bob ("+bobPubStr+")") {
+			t.Fatalf("expected warning with name and full pubkey, got:\n%s", out)
+		}
+		v, _ := vault.ReadVault("env.lock")
+		if len(v.Recipients) != 1 {
+			t.Fatalf("expected 1 recipient left, got %d", len(v.Recipients))
 		}
 	})
 }
