@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   IconArrowRight,
@@ -10,7 +11,14 @@ import {
 } from "@tabler/icons-react";
 import Github from "@thesvg/react/github";
 import Go from "@thesvg/react/go";
-import { appVersion, gitConfig, repoUrl } from "@/lib/shared";
+import {
+  appName,
+  appVersion,
+  gitConfig,
+  repoUrl,
+  siteDescription,
+  siteUrl,
+} from "@/lib/shared";
 import { InstallTabs } from "@/components/install-tabs";
 import { InteractiveHoverLink } from "@/components/interactive-hover-link";
 
@@ -47,9 +55,43 @@ const features = [
   },
 ];
 
+const homeOgImage = "/og/image.png";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: {
+    siteName: appName,
+    title: appName,
+    description: siteDescription,
+    url: "/",
+    type: "website",
+    images: homeOgImage,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: appName,
+    description: siteDescription,
+    images: homeOgImage,
+  },
+};
+
+const websiteJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: appName,
+  alternateName: new URL(siteUrl).host,
+  url: siteUrl,
+};
+
 export default function HomePage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 pb-8 md:pb-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <section className="grid min-h-[calc(100svh-3.5rem)] content-center items-center gap-10 py-12 md:grid-cols-[1fr_auto]">
         <img
           src="/logo.svg"

@@ -11,7 +11,7 @@ import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
 import type { Metadata } from "next";
 import { createRelativeLink } from "fumadocs-ui/mdx";
-import { getPageImageUrl, gitConfig, repoUrl } from "@/lib/shared";
+import { appName, getPageImageUrl, gitConfig, repoUrl } from "@/lib/shared";
 
 export const dynamicParams = false;
 
@@ -67,11 +67,27 @@ export async function generateMetadata(
   const page = source.getPage(params.slug);
   if (!page) notFound();
 
+  const image = getPageImageUrl(page).url;
+
   return {
     title: page.data.title,
     description: page.data.description,
+    alternates: {
+      canonical: page.url,
+    },
     openGraph: {
-      images: getPageImageUrl(page).url,
+      siteName: appName,
+      title: page.data.title,
+      description: page.data.description,
+      url: page.url,
+      type: "article",
+      images: image,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: page.data.title,
+      description: page.data.description,
+      images: image,
     },
   };
 }

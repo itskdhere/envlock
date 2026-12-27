@@ -4,13 +4,20 @@ import { GeistMono } from "geist/font/mono";
 import type { Metadata } from "next";
 import { Provider } from "@/components/provider";
 import { pickOs } from "@/components/install-tabs";
-import { siteUrl } from "@/lib/shared";
+import { appName, siteDescription, siteUrl } from "@/lib/shared";
 import "./global.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { template: "%s | EnvLock", default: "EnvLock" },
-  description: "Zero-cloud, tamper-evident encryption for your .env files.",
+  title: { template: `%s | ${appName}`, default: appName },
+  description: siteDescription,
+  openGraph: {
+    siteName: appName,
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default function Layout({ children }: LayoutProps<"/">) {
