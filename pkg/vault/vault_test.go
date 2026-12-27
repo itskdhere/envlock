@@ -129,6 +129,7 @@ func TestVaultAuthPayloadDeterministicAndTamperSensitive(t *testing.T) {
 		func(v *VaultEnvelope) { v.Ciphertext = "cafe" },
 		func(v *VaultEnvelope) { v.Pusher = "el_pub_9999" },
 		func(v *VaultEnvelope) { v.Recipients[0].PubKey = "el_pub_9999" },
+		func(v *VaultEnvelope) { v.Recipients[0].Name = "alice" },
 		func(v *VaultEnvelope) { v.Recipients[0].EphemeralPubKey = "el_pub_9999" },
 		func(v *VaultEnvelope) { v.Recipients[0].WrappedDEK = "9999" },
 	}

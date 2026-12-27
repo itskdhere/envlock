@@ -11,6 +11,7 @@ const CipherAES256GCM = "AES-256-GCM"
 // RecipientEntry stores the wrapped DEK and optional pusher authentication tag for a recipient.
 type RecipientEntry struct {
 	PubKey          string `json:"pubkey"`
+	Name            string `json:"name,omitempty"`
 	EphemeralPubKey string `json:"ephemeral_pubkey"`
 	WrappedDEK      string `json:"wrapped_dek"`
 	PusherAuth      string `json:"pusher_auth,omitempty"`
@@ -28,6 +29,7 @@ type VaultEnvelope struct {
 
 type authRecipient struct {
 	PubKey          string `json:"pubkey"`
+	Name            string `json:"name,omitempty"`
 	EphemeralPubKey string `json:"ephemeral_pubkey"`
 	WrappedDEK      string `json:"wrapped_dek"`
 }
@@ -50,6 +52,16 @@ func (v *VaultEnvelope) PubKeys() []string {
 	return keys
 }
 
+func (v *VaultEnvelope) RecipientNames() map[string]string {
+	names := make(map[string]string)
+	for _, r := range v.Recipients {
+		if r.Name != "" {
+			names[r.PubKey] = r.Name
+		}
+	}
+	return names
+}
+
 // PayloadAAD binds the recipient list to the payload, so editing the list breaks decryption.
 func (v *VaultEnvelope) PayloadAAD() []byte {
 	aad, _ := json.Marshal(v.PubKeys())
@@ -62,6 +74,7 @@ func (v *VaultEnvelope) AuthPayload() []byte {
 	for i, r := range v.Recipients {
 		recs[i] = authRecipient{
 			PubKey:          r.PubKey,
+			Name:            r.Name,
 			EphemeralPubKey: r.EphemeralPubKey,
 			WrappedDEK:      r.WrappedDEK,
 		}
