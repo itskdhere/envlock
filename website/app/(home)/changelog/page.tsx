@@ -5,6 +5,7 @@ import {
   IconAlignLeft,
   IconExternalLink,
   IconFileText,
+  IconRss,
   IconTag,
 } from "@tabler/icons-react";
 import type { TOCItemType } from "fumadocs-core/toc";
@@ -26,7 +27,10 @@ const changelogOgImage = "/og/changelog/image.png";
 export const metadata: Metadata = {
   title: "Changelog",
   description: changelogDescription,
-  alternates: { canonical: "/changelog" },
+  alternates: {
+    canonical: "/changelog",
+    types: { "application/rss+xml": "/changelog/rss.xml" },
+  },
   openGraph: {
     siteName: appName,
     title: `Changelog | ${appName}`,
@@ -438,6 +442,13 @@ export default async function ChangelogPage() {
                 View CHANGELOG.md
                 <IconExternalLink aria-hidden="true" className="size-3.5" />
               </a>
+              <a
+                href="/changelog/rss.xml"
+                className="inline-flex items-center gap-1.5 rounded-full border bg-fd-card px-3.5 py-1.5 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
+              >
+                <IconRss aria-hidden="true" className="size-4" />
+                RSS
+              </a>
             </div>
             <details className="group mt-2 rounded-xl border bg-fd-card text-sm xl:hidden">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-fd-muted-foreground [&::-webkit-details-marker]:hidden">
@@ -565,6 +576,13 @@ export default async function ChangelogPage() {
                 className="transition-colors hover:text-fd-foreground"
               >
                 Releases
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="/changelog/rss.xml"
+                className="transition-colors hover:text-fd-foreground"
+              >
+                RSS
               </a>
             </nav>
           </footer>
