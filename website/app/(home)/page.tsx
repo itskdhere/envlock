@@ -266,6 +266,13 @@ export default function HomePage() {
           >
             Apache-2.0
           </a>
+          <span aria-hidden="true">·</span>
+          <Link
+            href="/privacy"
+            className="transition-colors hover:text-fd-foreground"
+          >
+            Privacy
+          </Link>
         </nav>
       </footer>
     </div>

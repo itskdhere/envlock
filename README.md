@@ -132,7 +132,7 @@ Without `make`, `go build .` builds `envlock` in the current directory.
 
 ## 📄 License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [Apache License 2.0](LICENSE). See the [Privacy Policy](https://envlock.itskdhere.com/privacy) for how EnvLock handles local files and the optional update check.
 
 ## 🎨 Credits
 

@@ -687,6 +687,13 @@ export default async function ChangelogPage() {
               >
                 Releases
               </a>
+              <span aria-hidden="true">·</span>
+              <Link
+                href="/privacy"
+                className="transition-colors hover:text-fd-foreground"
+              >
+                Privacy
+              </Link>
             </nav>
           </footer>
         </main>
